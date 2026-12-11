@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 
@@ -86,20 +88,28 @@ CREATE TABLE IF NOT EXISTS optimization_recommendations (
 """
 
 
-def get_connection(db_path: Path) -> sqlite3.Connection:
-    """Open a SQLite connection with foreign keys enabled.
+@contextmanager
+def get_connection(db_path: Path) -> Iterator[sqlite3.Connection]:
+    """Open a SQLite connection with foreign keys enabled and close on exit.
 
     Args:
         db_path: Path to SQLite database file.
 
-    Returns:
+    Yields:
         Configured sqlite3.Connection.
     """
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_database(db_path: Path) -> None:

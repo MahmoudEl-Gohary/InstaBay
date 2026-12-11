@@ -1,0 +1,17 @@
+{
+  "llm_mode": "offline_demo",
+  "sample_count": 14,
+  "is_uplift_simulated": true,
+  "brand_consistency_score_1_to_5": 4.5,
+  "arabic_quality_score_1_to_5": 4.5,
+  "baseline_save_rate_pct": 2.76,
+  "optimized_save_rate_pct": 2.9,
+  "save_rate_uplift_pct": 5.07,
+  "baseline_engagement_rate_pct": 9.03,
+  "optimized_engagement_rate_pct": 9.33,
+  "engagement_rate_uplift_pct": 3.32,
+  "avg_latency_ms_per_asset": 0.05,
+  "avg_tokens_per_asset": 0.0,
+  "autonomy_unattended_pct": 85.7,
+  "human_gate": "Mandatory Approval before Publishing"
+}
