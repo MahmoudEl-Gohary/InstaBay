@@ -44,8 +44,8 @@ def test_build_calendar_dataframe() -> None:
 
 def test_benchmark_reproducibility(tmp_path: Path) -> None:
     """Verify benchmark runs cleanly and produces identical simulated uplift across runs."""
-    r1 = run_benchmark(output_dir=tmp_path / "run1")
-    r2 = run_benchmark(output_dir=tmp_path / "run2")
+    r1 = run_benchmark(output_dir=tmp_path / "run1", force_offline=True)
+    r2 = run_benchmark(output_dir=tmp_path / "run2", force_offline=True)
     assert r1["is_uplift_simulated"] is True
     assert r1["baseline_save_rate_pct"] == r2["baseline_save_rate_pct"]
     assert r1["optimized_save_rate_pct"] == r2["optimized_save_rate_pct"]

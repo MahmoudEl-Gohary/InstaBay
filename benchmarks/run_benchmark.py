@@ -12,10 +12,14 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from app.core.config import PROJECT_ROOT, load_settings
+from app.core.llm_client import OfflineDemoLLMClient
 from app.core.orchestrator import MarketingOrchestrator
 
 
-def run_benchmark(output_dir: Path | None = None) -> dict[str, object]:
+def run_benchmark(
+    output_dir: Path | None = None,
+    force_offline: bool = False,
+) -> dict[str, object]:
     """Execute the baseline vs. optimized campaign benchmark and save reports.
 
     Args:
@@ -40,7 +44,11 @@ def run_benchmark(output_dir: Path | None = None) -> dict[str, object]:
             eval_pass_threshold=settings.eval_pass_threshold,
             max_revisions=settings.max_revisions,
         )
-        orch = MarketingOrchestrator(settings=isolated_settings, random_state=42)
+        orch = MarketingOrchestrator(
+            settings=isolated_settings,
+            llm_client=OfflineDemoLLMClient() if force_offline else None,
+            random_state=42,
+        )
 
         # 1. Baseline 7-day campaign
         baseline_run = orch.run_campaign_pipeline(
