@@ -1,0 +1,107 @@
+"""Pydantic data contracts for approval, publishing, analytics, and optimization."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from enum import Enum
+from uuid import uuid4
+
+from pydantic import BaseModel, Field
+
+from app.schemas.campaign import ContentFormat
+
+
+class ApprovalStatus(str, Enum):
+    """Human-in-the-loop approval state."""
+
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    REVISION_REQUESTED = "revision_requested"
+
+
+class ApprovalDecision(BaseModel):
+    """Audit record for a human approval action."""
+
+    decision_id: str = Field(default_factory=lambda: f"apr_{uuid4().hex[:8]}")
+    content_id: str
+    status: ApprovalStatus
+    reviewer: str = Field(default="human_reviewer")
+    feedback: str = Field(default="")
+    decided_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class PublishingStatus(str, Enum):
+    """State of a publishing attempt."""
+
+    NOT_PUBLISHED = "not_published"
+    PUBLISHED = "published"
+    FAILED = "failed"
+    BLOCKED = "blocked"
+
+
+class PublishingResult(BaseModel):
+    """Result returned by a PublisherAdapter implementation."""
+
+    publish_id: str = Field(default_factory=lambda: f"pub_{uuid4().hex[:8]}")
+    content_id: str
+    status: PublishingStatus
+    media_id: str | None = None
+    is_mock: bool = True
+    error_message: str | None = None
+    published_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class DataSourceType(str, Enum):
+    """Distinguishes synthetic simulation data from live API metrics."""
+
+    SYNTHETIC = "synthetic"
+    REAL = "real"
+
+
+class EngagementMetrics(BaseModel):
+    """Instagram engagement metrics for a single published asset."""
+
+    metric_id: str = Field(default_factory=lambda: f"met_{uuid4().hex[:8]}")
+    content_id: str
+    campaign_id: str
+    pillar: str
+    content_format: ContentFormat
+    target_audience: str
+    reach: int = Field(..., ge=0)
+    likes: int = Field(..., ge=0)
+    comments: int = Field(..., ge=0)
+    saves: int = Field(..., ge=0)
+    shares: int = Field(..., ge=0)
+    views: int = Field(default=0, ge=0)
+    watch_through_rate: float | None = Field(default=None, ge=0.0, le=1.0)
+    data_source: DataSourceType = DataSourceType.SYNTHETIC
+    recorded_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class AnalyticsSummary(BaseModel):
+    """Aggregated performance report across a campaign or dataset."""
+
+    total_items: int = Field(..., ge=0)
+    average_reach: float = Field(..., ge=0.0)
+    average_engagement_rate: float = Field(..., ge=0.0)
+    average_save_rate: float = Field(..., ge=0.0)
+    by_pillar: dict[str, dict[str, float]] = Field(default_factory=dict)
+    by_format: dict[str, dict[str, float]] = Field(default_factory=dict)
+    by_audience: dict[str, dict[str, float]] = Field(default_factory=dict)
+    data_sources_present: list[DataSourceType] = Field(default_factory=list)
+
+
+class OptimizationRecommendation(BaseModel):
+    """Actionable insight produced by the rule-based optimization engine."""
+
+    recommendation_id: str = Field(default_factory=lambda: f"opt_{uuid4().hex[:8]}")
+    campaign_id: str
+    top_performing_pillar: str | None = None
+    weakest_performing_pillar: str | None = None
+    recommended_format_mix: dict[str, float] = Field(default_factory=dict)
+    experimentation_reserve_pct: int = Field(default=25, ge=10, le=50)
+    action_items: list[str] = Field(default_factory=list)
+    rationale: str = Field(..., min_length=5)
+    is_synthetic_basis: bool = True
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

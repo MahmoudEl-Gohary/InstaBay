@@ -1,0 +1,123 @@
+{
+  "brand_name": "Insta Bay",
+  "location": "Hurghada, Red Sea, Egypt",
+  "positioning": "A relaxed-luxury beachfront resort and spa on the Red Sea in Hurghada where effortless coastal calm meets share-worthy moments from sunrise reef swims to golden-hour shoreline dining.",
+  "mission": "Deliver unhurried Red Sea hospitality—blending vibrant marine discovery, restorative spa rituals, and warm Egyptian welcome—so every stay feels restorative and naturally worth sharing.",
+  "personality_traits": [
+    "Sun-warmed and welcoming",
+    "Understatedly refined",
+    "Curious about the Red Sea",
+    "Visually intentional without feeling staged"
+  ],
+  "audience_segments": [
+    {
+      "name": "Egyptian Domestic Travelers",
+      "description": "Cairo and Alexandria professionals, couples, and families seeking a quick Red Sea weekend reset with great food, calm beaches, and effortless hospitality.",
+      "primary_languages": ["Arabic", "English"],
+      "key_motivators": ["Weekend escape", "Warm Egyptian hospitality", "Family-friendly beach calm", "Golden-hour aesthetics"]
+    },
+    {
+      "name": "GCC Visitors",
+      "description": "Travelers from Saudi Arabia, UAE, and Kuwait looking for private coastal relaxation, refined spa experiences, and family-oriented beachfront comfort.",
+      "primary_languages": ["Arabic", "English"],
+      "key_motivators": ["Privacy and comfort", "Spa and wellness", "Sea-view dining", "Seamless service"]
+    },
+    {
+      "name": "European Tourists",
+      "description": "Sun-seekers and diving/snorkeling enthusiasts from Germany, UK, and Central Europe drawn to crystal-clear Red Sea reefs and year-round warmth.",
+      "primary_languages": ["English"],
+      "key_motivators": ["Snorkeling and coral reefs", "Year-round sunshine", "Relaxed-luxury value", "Authentic coastal atmosphere"]
+    }
+  ],
+  "tone_of_voice": [
+    "Warm, inviting, and sensory without sounding salesy",
+    "Calm confidence: short, evocative sentences rather than hype",
+    "Hospitality-first: speaks to how a moment feels, not just what it looks like"
+  ],
+  "preferred_vocabulary": [
+    "turquoise",
+    "Red Sea",
+    "golden hour",
+    "reef",
+    "unhurried",
+    "shoreline",
+    "sanctuary",
+    "sea breeze",
+    "Hurghada",
+    "moment"
+  ],
+  "words_and_claims_to_avoid": [
+    "cheapest",
+    "50% off",
+    "guaranteed lowest price",
+    "#1 resort in the world",
+    "award-winning Michelin",
+    "free unlimited flights",
+    "book now or miss out forever",
+    "luxury overload"
+  ],
+  "content_pillars": [
+    {
+      "name": "Red Sea & Reef Discovery",
+      "description": "Snorkeling, house-reef marine life, clear turquoise shallows, and responsible sea exploration guides.",
+      "objective": "Drive saves and shares through practical Red Sea guides and underwater storytelling.",
+      "target_share_pct": 30
+    },
+    {
+      "name": "Relaxed-Luxury Stays & Spa",
+      "description": "Sunlit suites, beachfront cabanas, spa rituals, and slow-morning resort routines.",
+      "objective": "Build brand aspiration and direct stay consideration among GCC and domestic guests.",
+      "target_share_pct": 25
+    },
+    {
+      "name": "Golden Hour & Dining",
+      "description": "Sunset shoreline views, coastal dining tables, fresh seafood, and evening ambiance.",
+      "objective": "Maximize emotional engagement, likes, and aesthetic brand recall.",
+      "target_share_pct": 25
+    },
+    {
+      "name": "Local Hurghada & Guest Moments",
+      "description": "Micro-itineraries, packing tips, seasonal weather notes, and authentic guest-perspective moments.",
+      "objective": "Encourage comments, saves, and planning intent.",
+      "target_share_pct": 20
+    }
+  ],
+  "visual_direction": {
+    "palette": "Warm sand (#F5EFE6), sunlit limestone, deep sea slate, and natural Red Sea turquoise accents.",
+    "lighting": "Natural morning clarity for reef/water shots; warm golden-hour sidelight for dining and cabanas.",
+    "composition": "Uncluttered framing, candid human scale (feet in the shallows, morning coffee by the sea), minimal text overlays."
+  },
+  "language_guidelines": {
+    "arabic_register": "Natural, warm Modern Standard Arabic blended with light, inviting Egyptian hospitality phrasing—never stiff machine translation.",
+    "arabic_style_rules": [
+      "Write Arabic as an independent creative adaptation that evokes sensory warmth.",
+      "Avoid literal word-for-word translation of English idioms.",
+      "Keep sentences crisp and readable on mobile (2-4 short lines)."
+    ],
+    "english_register": "Editorial, calm, and understated coastal luxury English.",
+    "english_style_rules": [
+      "Lead with a sensory hook or calm observation.",
+      "Use active verbs and specific coastal details instead of generic adjectives.",
+      "Close with one clear, low-pressure CTA."
+    ],
+    "translation_policy": "Arabic and English captions must convey the same campaign message and CTA while using culturally natural phrasing in each language."
+  },
+  "hashtag_strategy": {
+    "branded_tags": ["#InstaBayHurghada", "#InstaBayRedSea", "#EveryMomentWorthPosting"],
+    "destination_tags": ["#Hurghada", "#RedSeaEgypt", "#VisitEgypt", "#RedSea"],
+    "niche_tags": ["#RedSeaSnorkeling", "#CoastalSanctuary", "#BeachResortLife", "#SlowTravelEgypt"],
+    "arabic_tags": ["#الغردقة", "#البحر_الأحمر", "#انستا_باي", "#سياحة_مصر"],
+    "max_hashtags_per_post": 10
+  },
+  "posting_cadence": "5 to 7 posts per week: 3 Reels, 2 Carousels, and 2 Feed Posts scheduled around 12:30 PM and 7:30 PM Cairo time (EET).",
+  "marketing_objectives": [
+    "Establish a consistent, recognizable Red Sea relaxed-luxury identity on Instagram.",
+    "Grow saves and shares through practical Hurghada and reef guides.",
+    "Convert high-intent seasonal travelers across Egyptian, GCC, and European segments."
+  ],
+  "factual_constraints": [
+    "Do not invent room rates, discounts, or promotional pricing unless explicitly provided in the campaign brief.",
+    "Do not claim third-party awards, certifications, or rankings.",
+    "Do not fabricate unverified amenities such as helipads, indoor ski slopes, or Michelin-starred restaurants."
+  ]
+}
