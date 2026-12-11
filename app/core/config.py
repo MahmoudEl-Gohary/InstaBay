@@ -51,7 +51,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
     """
     target_env = env_file if env_file is not None else PROJECT_ROOT / ".env"
     if target_env.exists():
-        load_dotenv(dotenv_path=target_env, override=False)
+        load_dotenv(dotenv_path=target_env, override=True)
 
     db_raw = os.getenv("DATABASE_PATH", "data/instabay.db")
     db_path = Path(db_raw)

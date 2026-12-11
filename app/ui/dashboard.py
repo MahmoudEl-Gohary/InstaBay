@@ -13,16 +13,18 @@ import pandas as pd
 import streamlit as st
 
 from app.core.config import load_settings
+from app.core.llm_client import LLMClientError, OfflineDemoLLMClient
 from app.core.orchestrator import MarketingOrchestrator
 from app.schemas.campaign import Campaign, ContentFormat
 from app.schemas.content import ContentItem
 from app.schemas.operations import ApprovalStatus, DataSourceType, PublishingStatus
 
 
-def get_orchestrator() -> MarketingOrchestrator:
+def get_orchestrator(force_offline: bool = False) -> MarketingOrchestrator:
     """Initialize and return the MarketingOrchestrator using active settings."""
     settings = load_settings()
-    return MarketingOrchestrator(settings=settings)
+    llm_client = OfflineDemoLLMClient() if force_offline else None
+    return MarketingOrchestrator(settings=settings, llm_client=llm_client)
 
 
 def build_calendar_dataframe(campaign: Campaign) -> pd.DataFrame:
@@ -46,8 +48,24 @@ def build_calendar_dataframe(campaign: Campaign) -> pd.DataFrame:
 def _render_sidebar(orch: MarketingOrchestrator, campaigns: list[Campaign]) -> Campaign | None:
     """Render neutral sidebar for campaign selection and creation."""
     st.sidebar.header("Insta Bay Control Panel")
-    mode_label = "Live Gemini API" if orch.settings.is_live_llm_enabled else "Offline Demo Mode"
-    st.sidebar.caption(f"Engine Mode: {mode_label} | Model: {orch.settings.gemini_model}")
+    mode_choice = st.sidebar.radio(
+        "Execution Mode",
+        options=["Auto (.env)", "Offline Demo Mode"],
+        index=1 if st.session_state.get("force_offline", False) else 0,
+        key="execution_mode_radio",
+        help="Use Offline Demo Mode for deterministic zero-cost demos without a Gemini API key.",
+    )
+    new_force_offline = mode_choice == "Offline Demo Mode"
+    if new_force_offline != st.session_state.get("force_offline", False):
+        st.session_state["force_offline"] = new_force_offline
+        st.rerun()
+
+    mode_label = (
+        "Offline Demo Mode"
+        if orch.llm_client.mode == "offline_demo"
+        else "Live Gemini API"
+    )
+    st.sidebar.caption(f"Active Engine: {mode_label} | Model: {orch.settings.gemini_model}")
     st.sidebar.caption(f"Database: {orch.settings.database_path.name}")
 
     st.sidebar.divider()
@@ -73,17 +91,23 @@ def _render_sidebar(orch: MarketingOrchestrator, campaigns: list[Campaign]) -> C
 
     if submitted:
         insights_to_use = prefill_insights if use_insights else []
-        with st.spinner("Planning calendar, generating bilingual assets, validating, and evaluating..."):
-            result = orch.run_campaign_pipeline(
-                name=name,
-                objective=objective,
-                target_audience=audience,
-                duration_days=duration,
-                optimization_insights=insights_to_use,
+        try:
+            with st.spinner("Planning calendar, generating bilingual assets, validating, and evaluating..."):
+                result = orch.run_campaign_pipeline(
+                    name=name,
+                    objective=objective,
+                    target_audience=audience,
+                    duration_days=duration,
+                    optimization_insights=insights_to_use,
+                )
+            st.session_state["selected_campaign_id"] = result.campaign.campaign_id
+            st.sidebar.success(f"Created campaign '{result.campaign.name}' ({len(result.outcomes)} assets).")
+            st.rerun()
+        except LLMClientError as exc:
+            st.sidebar.error(
+                f"LLM request failed: {exc}\n\n"
+                "Check `GEMINI_API_KEY` and `GEMINI_MODEL` in `.env`, or switch Execution Mode above to **Offline Demo Mode**."
             )
-        st.session_state["selected_campaign_id"] = result.campaign.campaign_id
-        st.sidebar.success(f"Created campaign '{result.campaign.name}' ({len(result.outcomes)} assets).")
-        st.rerun()
 
     campaigns = orch.repo.list_campaigns()
     if not campaigns:
@@ -365,7 +389,7 @@ def main() -> None:
     st.title("Insta Bay — Agentic Instagram Marketing Engine")
     st.caption("Bilingual (Arabic / English) Campaign Planning, Quality Gate, Human Approval & Optimization")
 
-    orch = get_orchestrator()
+    orch = get_orchestrator(force_offline=bool(st.session_state.get("force_offline", False)))
     campaigns = orch.repo.list_campaigns()
     active_campaign = _render_sidebar(orch, campaigns)
 
