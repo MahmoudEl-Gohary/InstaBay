@@ -1,0 +1,96 @@
+"""End-to-end tests covering the complete Insta Bay campaign lifecycle and failure modes."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from app.core.config import Settings, load_settings
+from app.core.orchestrator import MarketingOrchestrator
+from app.publishing.mock_instagram import MockInstagramPublisher
+from app.schemas.content import ContentStatus
+from app.schemas.operations import ApprovalStatus, PublishingStatus
+
+
+def _isolated_settings(tmp_path: Path) -> Settings:
+    base = load_settings()
+    return Settings(
+        gemini_api_key="",
+        gemini_model=base.gemini_model,
+        database_path=tmp_path / "e2e.db",
+        brand_path=base.brand_path,
+        prompts_dir=base.prompts_dir,
+        eval_pass_threshold=base.eval_pass_threshold,
+        max_revisions=1,
+    )
+
+
+def test_complete_end_to_end_feedback_loop(tmp_path: Path) -> None:
+    """Verify full lifecycle: Brand -> Plan -> Generate -> Validate -> Evaluate -> Approve -> Publish -> Analyze -> Optimize -> Next Campaign."""
+    settings = _isolated_settings(tmp_path)
+    orch = MarketingOrchestrator(settings=settings, random_state=42)
+
+    # Campaign 1 (Baseline)
+    run1 = orch.run_campaign_pipeline(
+        name="E2E Baseline Campaign",
+        objective="Establish Red Sea presence",
+        target_audience="All Segments",
+        duration_days=7,
+    )
+    assert len(run1.outcomes) == 7
+    first_item = run1.outcomes[0].item
+    second_item = run1.outcomes[1].item
+
+    # Unapproved publish attempt must be blocked
+    blocked = orch.publish_content(first_item.content_id)
+    assert blocked.status == PublishingStatus.BLOCKED
+
+    # Reject second item and verify it remains blocked
+    orch.approve_content(second_item.content_id, ApprovalStatus.REJECTED, feedback="Off-angle")
+    rejected_pub = orch.publish_content(second_item.content_id)
+    assert rejected_pub.status == PublishingStatus.BLOCKED
+
+    # Approve first item and mock-publish
+    orch.approve_content(first_item.content_id, ApprovalStatus.APPROVED, feedback="Ready")
+    published = orch.publish_content(first_item.content_id)
+    assert published.status == PublishingStatus.PUBLISHED
+    assert orch.repo.get_content_item(first_item.content_id).status == ContentStatus.PUBLISHED  # type: ignore[union-attr]
+
+    # Analyze synthetic metrics & optimize
+    summary1, rec1 = orch.simulate_and_analyze_campaign(run1.campaign.campaign_id)
+    assert summary1.total_items == 7
+    assert rec1.top_performing_pillar is not None
+    assert len(rec1.action_items) >= 3
+
+    # Campaign 2 consumes optimization insights
+    run2 = orch.run_campaign_pipeline(
+        name="E2E Optimized Campaign",
+        objective="Increase save rate using prior campaign insights",
+        target_audience="All Segments",
+        duration_days=7,
+        optimization_insights=rec1.action_items,
+    )
+    assert run2.campaign.optimization_context == rec1.action_items
+    assert len(run2.outcomes) == 7
+
+
+def test_e2e_publishing_failure_and_insufficient_analytics(tmp_path: Path) -> None:
+    """Verify publishing failure handling and safe optimization with zero analytics."""
+    settings = _isolated_settings(tmp_path)
+    orch = MarketingOrchestrator(settings=settings, random_state=42)
+    run = orch.run_campaign_pipeline(
+        name="Failure Mode Campaign",
+        objective="Test failure paths",
+        duration_days=3,
+    )
+    item = run.outcomes[0].item
+    orch.approve_content(item.content_id, ApprovalStatus.APPROVED)
+
+    failing_pub = MockInstagramPublisher(orch.repo, simulate_failure=True)
+    fail_res = failing_pub.publish(item.content_id)
+    assert fail_res.status == PublishingStatus.FAILED
+
+    # Empty analytics optimization
+    empty_summary = orch.analytics_engine.analyze([])
+    empty_rec = orch.optimizer.recommend("cmp_none", empty_summary)
+    assert empty_rec.top_performing_pillar is None
+    assert "Insufficient" in empty_rec.action_items[0]

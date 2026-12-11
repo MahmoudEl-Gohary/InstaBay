@@ -182,11 +182,12 @@ class OfflineDemoLLMClient:
         )
 
     def _build_demo_calendar(self, prompt: str) -> dict[str, Any]:
-        """Return a 7-day bilingual-ready calendar, adapting if optimization notes exist."""
+        """Return a bilingual-ready calendar sized to the requested duration_days."""
         has_opt = "Optimization insights" in prompt and "None" not in prompt.split("Optimization insights")[-1][:40]
         day6_format = "reel" if has_opt else "feed_post"
-        return {
-            "calendar_items": [
+        duration_match = re.search(r"Duration \(days\):\s*(\d+)", prompt)
+        duration_days = int(duration_match.group(1)) if duration_match else 7
+        items = [
                 {
                     "day_number": 1,
                     "pillar": "Red Sea & Reef Discovery",
@@ -258,7 +259,7 @@ class OfflineDemoLLMClient:
                     "suggested_posting_time": "19:30 EET",
                 },
             ]
-        }
+        return {"calendar_items": items[: max(1, min(duration_days, len(items)))]}
 
     def _build_demo_post(self, prompt: str) -> dict[str, Any]:
         """Return a natural bilingual feed/carousel post."""
