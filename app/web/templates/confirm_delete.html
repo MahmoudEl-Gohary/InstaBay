@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Confirm delete — {{ brand_name }}{% endblock %}
+{% block content %}
+<h1>Delete {{ preview|length }} campaign{% if preview|length != 1 %}s{% endif %}?</h1>
+<div class="callout callout-bad">
+    <strong>This cannot be undone.</strong> The campaign, its content, judge scores, approvals, publishing records,
+    metrics and recommendations are removed from this app. The audit log keeps a record of the deletion.
+</div>
+
+<div class="table-wrap">
+<table>
+    <thead><tr><th>Campaign</th><th>Content items</th><th>Published</th><th>Measured</th><th>Notes</th></tr></thead>
+    <tbody>
+    {% for p in preview %}
+    <tr>
+        <td><strong>{{ p.card.campaign.name }}</strong></td>
+        <td>{{ p.card.items }}</td>
+        <td>{{ p.card.published }}</td>
+        <td>{{ p.card.measured }}</td>
+        <td>
+            {% if p.card.running_job %}<span class="error-text">Generation running — cancel it first; this one will be skipped.</span><br>{% endif %}
+            {% if p.live_published %}<span class="error-text">{{ p.live_published }} post(s) are live on Instagram and will NOT be removed there.</span><br>{% endif %}
+            {% if p.children %}<span class="muted">Optimized follow-ups keep working: {{ p.children|join(", ") }}</span>{% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+
+{% if preview|length == 1 %}
+<form method="post" action="/campaigns/{{ preview[0].card.campaign.campaign_id }}/delete" class="row">
+    <input type="hidden" name="confirmed" value="yes">
+    <button type="submit" class="btn btn-danger">Delete permanently</button>
+    <a class="btn" href="/campaigns">Cancel</a>
+</form>
+{% else %}
+<form method="post" action="/campaigns/bulk-delete" class="row">
+    {% for p in preview %}<input type="hidden" name="campaign_ids" value="{{ p.card.campaign.campaign_id }}">{% endfor %}
+    <input type="hidden" name="confirmed" value="yes">
+    <button type="submit" class="btn btn-danger">Delete {{ preview|length }} permanently</button>
+    <a class="btn" href="/campaigns">Cancel</a>
+</form>
+{% endif %}
+{% endblock %}

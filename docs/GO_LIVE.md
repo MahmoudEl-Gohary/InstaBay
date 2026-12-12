@@ -1,6 +1,18 @@
-# Going Live with Instagram Graph API (`docs/GO_LIVE.md`)
+# Going Live with the Instagram Graph API
 
-This document describes how to switch Insta Bay from `MockInstagramPublisher` (dry-run mode) to `MetaGraphPublisher` using the official Instagram Platform API.
+The app picks the publisher at startup (`build_publisher` in `app/services/marketing_service.py`):
+`MetaGraphPublisher` only when `PUBLISHING_MODE=live` **and** `META_ACCESS_TOKEN` + `IG_USER_ID` are set; otherwise the dry-run `MockInstagramPublisher`. Both share `app/publishing/graph_plan.py`, so the request plan shown on the Publish page in dry run is exactly what live mode sends.
+
+## 0. Switch-over checklist
+```env
+PUBLISHING_MODE=live
+META_ACCESS_TOKEN=<long-lived token>
+IG_USER_ID=<instagram business account id>
+META_GRAPH_VERSION=v21.0          # bump to the current Graph version
+META_IMAGE_URL=https://cdn.example.com/approved/feed.jpg   # public HTTPS media (see §3)
+META_VIDEO_URL=https://cdn.example.com/approved/reel.mp4
+```
+Restart the app: the status bar shows **Publishing: LIVE**, every publish goes through a confirmation page, and Results reads Instagram Insights for live-published media instead of the simulator.
 
 ## 1. Account & App Prerequisites
 1. **Instagram Professional Account:** Convert the Insta Bay Instagram account to a **Business** account.
@@ -24,13 +36,18 @@ This document describes how to switch Insta Bay from `MockInstagramPublisher` (d
 - **Single Feed Post:** `POST /{ig-user-id}/media` (`image_url`, `caption`) -> `POST /{ig-user-id}/media_publish` (`creation_id`).
 - **Carousel:** Create child containers with `is_carousel_item=true`, create parent container with `media_type=CAROUSEL` and `children`, then `media_publish`.
 - **Reels:** Create container with `media_type=REELS` and `video_url`, poll `GET /{container-id}?fields=status_code` until `FINISHED` (handling `IN_PROGRESS`, `ERROR`, `EXPIRED`), then `media_publish`.
-- **Rate Limits:** Always query `GET /{ig-user-id}/content_publishing_limit?fields=quota_usage,config` at runtime rather than hardcoding 50 or 100, as Meta's 24-hour rolling cap varies by account tier.
+- **Rate Limits:** Meta's current docs state 50 API-published posts per account per rolling 24 h (a carousel counts as one) and 400 containers per 24 h; older pages say 25 or 100. Live mode therefore queries `GET /{ig-user-id}/content_publishing_limit?fields=quota_usage,config` before each publish; dry run enforces `IG_DAILY_PUBLISH_LIMIT` (default 50) so the behaviour can be demonstrated.
+- **Caption limits:** 2,200 characters for the combined caption (Arabic + English + hashtags) and 30 hashtags — checked by both adapters before any call.
 
 ## 5. Insights Ingestion (`MetaInsightsClient`)
 - Queries `GET /{ig-media-id}/insights?metric=views,reach,saved,shares,likes,comments` (plus `ig_reels_avg_watch_time` for Reels).
 - `views` is used rather than deprecated `impressions` / `plays`.
 - `watch_through_rate` is derived (`avg_watch_seconds / declared_duration_seconds`), not a native Meta field.
 
-## 6. What Is Stubbed in This Repository
-- `MockInstagramPublisher` simulates container publishing locally without network calls.
-- `SyntheticEngagementGenerator` simulates engagement metrics tagged `DataSourceType.SYNTHETIC` so the analytics and optimization loop can be demonstrated without a verified Business account.
+## 6. What Is Stubbed in This Repository (and how it is swapped)
+| Stub | Real counterpart | Swap |
+|---|---|---|
+| `MockInstagramPublisher` (records the Graph API request plan, enforces gates) | `MetaGraphPublisher` | env vars above |
+| Simulated audience (`app/analytics/simulator.py`) | `MetaInsightsClient` | automatic for items published live |
+| `META_IMAGE_URL` / `META_VIDEO_URL` single asset per format | per-post media from a DAM / generated assets (S3/CloudFront) | add `media_url` to `ContentItem`, set it at approval time |
+| Scheduling: `scheduled_at` stored, publish is manual | scheduler worker that publishes approved items at `scheduled_at` | cron / APScheduler calling `publish_item` |

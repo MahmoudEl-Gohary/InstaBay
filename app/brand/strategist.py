@@ -44,7 +44,12 @@ class BrandStrategist:
             "language_guidelines (arabic_register, arabic_style_rules, english_register, "
             "english_style_rules, translation_policy), hashtag_strategy (branded_tags, destination_tags, "
             "niche_tags, arabic_tags, max_hashtags_per_post), posting_cadence, marketing_objectives, "
-            f"factual_constraints.\n\nBusiness brief:\n{brief_text}\n\nReturn ONLY valid JSON."
+            "factual_constraints, posting_times (array of 2-3 'HH:MM TZ' strings in the destination's local time), "
+            "format_mix (object with integer weights for reel, carousel, feed_post that sum to 100). "
+            "content_pillars target_share_pct values must be integers that sum to 100. "
+            "words_and_claims_to_avoid must include both English and Arabic phrases (hype, invented discounts, "
+            "unverifiable superlatives).\n\n"
+            f"Business brief:\n{brief_text}\n\nReturn ONLY valid JSON."
         )
         response = self._llm.generate_json(prompt=prompt, task_type="brand_strategist")
         if not isinstance(response.parsed_json, dict):

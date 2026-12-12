@@ -1,7 +1,8 @@
 {% extends "base.html" %}
-{% block title %}New Campaign — Insta Bay{% endblock %}
+{% block title %}New Campaign — {{ brand.brand_name }}{% endblock %}
 {% block content %}
-<h1>Create new campaign</h1>
+<h1>{% if rec %}Plan the next, optimized campaign{% else %}Create new campaign{% endif %}</h1>
+<p class="muted">The pillar and format mix below decide <em>which</em> slot gets which pillar, format and time; the AI planner then writes a specific creative idea for each slot.</p>
 
 {% if form_errors %}
 <div class="callout callout-bad" role="alert">
@@ -12,7 +13,20 @@
 </div>
 {% endif %}
 
+{% if rec %}
+<div class="callout callout-ok">
+    <strong>Prefilled from the optimizer</strong> (based on {{ rec.sample_size }} measured item(s){% if rec.is_synthetic_basis %}, simulated audience{% endif %}). These lessons are also passed to the planner:
+    <ul style="margin: 4px 0 0 18px;">
+        {% for a in rec.action_items %}<li>{{ a }}</li>{% endfor %}
+    </ul>
+    {% if rec.recommended_posting_times %}
+    <div class="muted" style="margin-top:6px;">Posting times applied: {% for f, t in rec.recommended_posting_times.items() %}{{ f.replace("_"," ") }} → {{ t }}{% if not loop.last %}, {% endif %}{% endfor %}</div>
+    {% endif %}
+</div>
+{% endif %}
+
 <form method="post" action="/campaigns/new">
+    <input type="hidden" name="previous_campaign_id" value="{{ form.previous_campaign_id }}">
     <div class="two-col" style="align-items: flex-start;">
         <div>
             <div class="card">
@@ -20,126 +34,109 @@
 
                 <div class="field">
                     <label for="name">Campaign name</label>
-                    <input type="text" id="name" name="name" value="{{ form.name }}" required>
-                    <div class="help">Short label for tracking this batch across review, publish, and results.</div>
+                    <input type="text" id="name" name="name" value="{{ form.name }}" required minlength="3">
                 </div>
 
                 <div class="field">
                     <label for="objective_preset">Objective</label>
                     <select id="objective_preset" name="objective_preset">
-                        {% set presets = [
-                            ("Grow saves through practical Red Sea guides", "Saves"),
-                            ("Maximize organic reach with Reels", "Reach"),
-                            ("Increase engagement and comments", "Engagement"),
-                            ("Drive booking intent across seasonal travelers", "Bookings intent"),
-                        ] %}
-                        {% for val, label in presets %}
-                        <option value="{{ val }}" {% if form.objective_preset == val %}selected{% endif %}>{{ label }}</option>
+                        {% set ns = namespace(found=false) %}
+                        {% for val in objective_options %}
+                        {% if form.objective_preset == val %}{% set ns.found = true %}{% endif %}
+                        <option value="{{ val }}" {% if form.objective_preset == val %}selected{% endif %}>{{ val }}</option>
                         {% endfor %}
+                        {% if form.objective_preset and not ns.found %}
+                        <option value="{{ form.objective_preset }}" selected>{{ form.objective_preset }}</option>
+                        {% endif %}
                     </select>
-                    <input type="text" id="objective_note" name="objective_note" value="{{ form.objective_note }}" placeholder="Optional extra objective detail" style="margin-top: 6px;">
-                    <div class="help">Choose a primary goal and optionally add a campaign-specific note.</div>
+                    <input type="text" id="objective_note" name="objective_note" value="{{ form.objective_note }}" placeholder="Optional: add a specific angle, e.g. 'winter sun for European families'" style="margin-top: 6px;">
+                    <div class="help">Options come from the brand's marketing objectives and pillar goals.</div>
                 </div>
 
                 <div class="two-col">
                     <div class="field" style="flex: 1 1 160px;">
                         <label for="duration_days">Duration (days)</label>
                         <input type="number" id="duration_days" name="duration_days" min="1" max="30" value="{{ form.duration_days }}" required>
-                        <div class="help">1 to 30 slots (default 7).</div>
+                        <div class="help">One post or Reel per day (1–30).</div>
                     </div>
                     <div class="field" style="flex: 1 1 180px;">
                         <label for="start_date">Start date</label>
                         <input type="date" id="start_date" name="start_date" value="{{ form.start_date }}" required>
-                        <div class="help">Day 1 post date.</div>
                     </div>
                 </div>
 
                 <div class="field">
                     <label for="mode">Execution mode</label>
                     <select id="mode" name="mode">
-                        <option value="offline_demo" {% if not live_llm_available %}selected{% endif %}>Offline demo (varied templates, not evaluated)</option>
-                        <option value="live" {% if live_llm_available %}selected{% endif %}>Live LLM ({{ model_name }})</option>
-                    </select>
-                    <div class="help">
                         {% if live_llm_available %}
-                            Live LLM available: GEMINI_API_KEY is set ({{ model_name }}).
-                        {% else %}
-                            Live LLM unavailable: GEMINI_API_KEY not set. Using Offline demo mode.
+                        <option value="live" selected>Live AI — generator {{ model_name }}, judge {{ judge_model }}</option>
                         {% endif %}
-                    </div>
+                        <option value="offline_demo" {% if not live_llm_available %}selected{% endif %}>Offline demo (template copy, not scored)</option>
+                    </select>
+                    {% if not live_llm_available %}<div class="help error-text">GEMINI_API_KEY not set — only offline demo is available.</div>{% endif %}
                 </div>
             </div>
 
-            <details class="card" {% if form_errors or form.previous_campaign_id %}open{% endif %}>
-                <summary>Advanced options</summary>
+            <details class="card" {% if rec or form_errors %}open{% endif %}>
+                <summary><strong>Mix &amp; audience</strong> <span class="muted">— defaults come from the brand{% if rec %}, prefilled by the optimizer{% endif %}</span></summary>
                 <div style="margin-top: 12px;">
-                    <div class="field field-inline">
-                        <label>Target audiences</label>
-                        {% for seg in brand.audience_segments %}
-                        <label><input type="checkbox" name="audiences" value="{{ seg.name }}" checked> {{ seg.name }}</label>
-                        {% endfor %}
-                        <div class="help">Uncheck segments to narrow this campaign's audience focus.</div>
-                    </div>
+                <div class="field field-inline">
+                    <label>Target audiences</label>
+                    {% for seg in brand.audience_segments %}
+                    <label style="font-weight:400;"><input type="checkbox" name="audiences" value="{{ seg.name }}" checked> {{ seg.name }}</label>
+                    {% endfor %}
+                    <div class="help">Selected segments rotate across slots; Arabic register adapts per segment.</div>
+                </div>
 
-                    <div class="field">
-                        <label>Pillar mix (must sum to 100%)</label>
-                        <div class="stack">
-                        {% for p in brand.content_pillars %}
-                            <div class="row" style="justify-content: space-between; max-width: 460px;">
-                                <label for="pillar_{{ loop.index0 }}" style="font-weight: 400; margin: 0;">{{ p.name }}</label>
-                                <div class="row">
-                                    <input type="number" id="pillar_{{ loop.index0 }}" name="pillar_{{ loop.index0 }}" class="pillar-pct" min="0" max="100" value="{{ pillar_values[loop.index0] if pillar_values else p.target_share_pct }}" style="width: 80px;">
-                                    <span>%</span>
-                                </div>
+                <div class="field">
+                    <label>Pillar mix (must sum to 100%)</label>
+                    <div class="stack">
+                    {% for p in brand.content_pillars %}
+                        <div class="row" style="justify-content: space-between; max-width: 520px;">
+                            <label for="pillar_{{ loop.index0 }}" style="font-weight: 400; margin: 0;">{{ p.name }} <span class="muted">(brand default {{ p.target_share_pct }}%)</span></label>
+                            <div class="row">
+                                <input type="number" id="pillar_{{ loop.index0 }}" name="pillar_{{ loop.index0 }}" class="pillar-pct" min="0" max="100" value="{{ pillar_values[loop.index0] }}" style="width: 80px;">
+                                <span>%</span>
                             </div>
-                        {% endfor %}
                         </div>
-                        <div class="help" id="pillar-total-msg">Total: {{ pillar_values|sum if pillar_values else 100 }}% (must be 100%)</div>
+                    {% endfor %}
                     </div>
+                    <div class="help" id="pillar-total-msg">Total: {{ pillar_values|sum }}% (must be 100%)</div>
+                </div>
 
-                    <div class="field">
-                        <label>Format mix (relative weights)</label>
-                        <div class="row">
-                            <label style="font-weight:400;">Reels <input type="number" name="mix_reel" min="0" max="100" value="40" style="width:80px;"></label>
-                            <label style="font-weight:400;">Carousels <input type="number" name="mix_carousel" min="0" max="100" value="30" style="width:80px;"></label>
-                            <label style="font-weight:400;">Feed posts <input type="number" name="mix_feed" min="0" max="100" value="30" style="width:80px;"></label>
-                        </div>
-                        <div class="help">Relative target weights passed to the planner prompt.</div>
+                <div class="field">
+                    <label>Format mix (relative weights)</label>
+                    <div class="row">
+                        <label style="font-weight:400;">Reels <input type="number" name="mix_reel" min="0" max="100" value="{{ format_values.get('reel', 0) }}" style="width:80px;"></label>
+                        <label style="font-weight:400;">Carousels <input type="number" name="mix_carousel" min="0" max="100" value="{{ format_values.get('carousel', 0) }}" style="width:80px;"></label>
+                        <label style="font-weight:400;">Feed posts <input type="number" name="mix_feed_post" min="0" max="100" value="{{ format_values.get('feed_post', 0) }}" style="width:80px;"></label>
                     </div>
-
-                    <div class="field">
-                        <label for="language_mode">Language mode</label>
-                        <select id="language_mode" name="language_mode">
-                            <option value="both" selected>Both Arabic and English</option>
-                            <option value="ar">Arabic only</option>
-                            <option value="en">English only</option>
-                        </select>
-                    </div>
-
-                    <div class="field">
-                        <label for="previous_campaign_id">Use insights from previous campaign</label>
-                        <select id="previous_campaign_id" name="previous_campaign_id">
-                            <option value="">None (baseline campaign)</option>
-                            {% for c in campaigns %}
-                            <option value="{{ c.campaign_id }}" {% if form.previous_campaign_id == c.campaign_id %}selected{% endif %}>{{ c.name }} ({{ c.campaign_id }})</option>
-                            {% endfor %}
-                        </select>
-                        <div class="help">Injects optimizer action items from that campaign into the planner.</div>
-                    </div>
+                    <div class="help">Slots are allocated in proportion to these weights (largest-remainder rounding) and spread so formats don't repeat back-to-back.</div>
+                </div>
                 </div>
             </details>
         </div>
 
         <div class="card" style="flex: 0 1 320px;">
             <h2 style="margin-top: 0;">What will happen</h2>
+            <ol style="margin: 0 0 12px 18px; padding: 0;">
+                <li>Planner fills {{ form.duration_days }} slots</li>
+                <li>Generator writes Arabic + English copy (and Reel storyboards)</li>
+                <li>Validator + independent AI judge score each item; weak items get one automatic rewrite</li>
+                <li>You review and approve — nothing is published without you</li>
+            </ol>
+            {% if estimate.has_history %}
             <dl class="kv">
-                <dt>Assets</dt><dd>{{ form.duration_days }} items (background job)</dd>
-                <dt>Est. tokens</dt><dd>~{{ form.duration_days * 1800 }} (Live) / 0 (Offline)</dd>
-                <dt>Est. PAYG cost</dt><dd>~${{ "%.4f"|format(form.duration_days * 1800 * 0.00000025) }} (free tier = $0)</dd>
-                <dt>Est. time</dt><dd>{{ form.duration_days * 4 }}s–{{ form.duration_days * 10 }}s (Live) / &lt;1s (Offline)</dd>
+                <dt>Est. tokens</dt><dd>~{{ estimate.tokens }}</dd>
+                <dt>Est. PAYG cost</dt><dd>~${{ "%.4f"|format(estimate.cost_usd) }} <span class="muted">(free tier: $0)</span></dd>
+                <dt>Est. time</dt><dd>~{{ (estimate.seconds / 60)|round(1) }} min</dd>
             </dl>
+            <p class="muted">Based on {{ estimate.samples }} previously generated item(s) on this install, for {{ estimate.slots }} slots.</p>
+            {% else %}
+            <p class="muted">Cost and time estimates appear after your first live campaign (measured from real job history, not guessed).</p>
+            {% endif %}
             <div style="margin-top: 16px;">
-                <button type="submit" class="btn-primary" style="width: 100%;">Create campaign and start generation</button>
+                <button type="submit" class="btn-primary" style="width: 100%;">Plan campaign &amp; start generation</button>
             </div>
         </div>
     </div>
@@ -157,6 +154,7 @@
     msg.className = total === 100 ? "help ok-text" : "help error-text";
   }
   inputs.forEach(function(el) { el.addEventListener("input", update); });
+  update();
 })();
 </script>
 {% endblock %}

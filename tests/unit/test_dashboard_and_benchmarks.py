@@ -105,8 +105,9 @@ def test_benchmark_reproducibility(tmp_path: Path) -> None:
     """Verify benchmark runs cleanly and produces identical simulated uplift across runs."""
     r1 = run_benchmark(output_dir=tmp_path / "run1", force_offline=True)
     r2 = run_benchmark(output_dir=tmp_path / "run2", force_offline=True)
-    assert r1["is_uplift_simulated"] is True
-    assert r1["baseline_save_rate_pct"] == r2["baseline_save_rate_pct"]
-    assert r1["optimized_save_rate_pct"] == r2["optimized_save_rate_pct"]
+    assert r1["llm_mode"] == "offline_demo"
+    assert r1["content_loop"] == r2["content_loop"]
+    assert r1["policy_simulation"] == r2["policy_simulation"]
+    assert r1["brand_consistency"] is None  # offline never fakes judge scores
     assert (tmp_path / "run1" / "results.md").exists()
     assert (tmp_path / "run1" / "results.json").exists()

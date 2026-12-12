@@ -40,6 +40,25 @@ class Settings:
     ig_user_id: str = ""
     meta_graph_version: str = "v21.0"
     publishing_mode: str = "dry_run"
+    gemini_rpm: float = 15.0
+    judge_rpm: float = 5.0
+    price_input_per_m_usd: float = 0.10
+    price_output_per_m_usd: float = 0.40
+    meta_image_url: str = ""
+    meta_video_url: str = ""
+    ig_daily_publish_limit: int = 50
+
+    def estimate_cost_usd(self, input_tokens: int, output_tokens: int) -> float:
+        """Pay-as-you-go equivalent cost from configured per-million token prices."""
+        return round(
+            (input_tokens * self.price_input_per_m_usd + output_tokens * self.price_output_per_m_usd) / 1_000_000,
+            6,
+        )
+
+    @property
+    def uses_separate_judge(self) -> bool:
+        """Return True when the judge model differs from the generator model."""
+        return self.effective_judge_model != self.gemini_model
 
     @property
     def is_live_llm_enabled(self) -> bool:
@@ -68,7 +87,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
     """
     target_env = env_file if env_file is not None else PROJECT_ROOT / ".env"
     if target_env.exists():
-        load_dotenv(dotenv_path=target_env, override=True)
+        load_dotenv(dotenv_path=target_env, override=False)  # real environment variables win over .env
 
     db_raw = os.getenv("DATABASE_PATH", "data/instabay.db")
     db_path = Path(db_raw)
@@ -77,7 +96,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
 
     return Settings(
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
-        gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip(),
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip(),
         database_path=db_path,
         brand_path=PROJECT_ROOT / "data" / "brand" / "instabay.json",
         prompts_dir=PROJECT_ROOT / "prompts",
@@ -90,4 +109,11 @@ def load_settings(env_file: Path | None = None) -> Settings:
         ig_user_id=os.getenv("IG_USER_ID", "").strip(),
         meta_graph_version=os.getenv("META_GRAPH_VERSION", "v21.0").strip(),
         publishing_mode=os.getenv("PUBLISHING_MODE", "dry_run").strip().lower(),
+        gemini_rpm=float(os.getenv("GEMINI_RPM", "15")),
+        judge_rpm=float(os.getenv("JUDGE_RPM", "5")),
+        price_input_per_m_usd=float(os.getenv("LLM_PRICE_INPUT_PER_M_USD", "0.10")),
+        price_output_per_m_usd=float(os.getenv("LLM_PRICE_OUTPUT_PER_M_USD", "0.40")),
+        meta_image_url=os.getenv("META_IMAGE_URL", "").strip(),
+        meta_video_url=os.getenv("META_VIDEO_URL", "").strip(),
+        ig_daily_publish_limit=int(os.getenv("IG_DAILY_PUBLISH_LIMIT", "50")),
     )

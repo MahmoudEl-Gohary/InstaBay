@@ -1,26 +1,19 @@
-"""Plain-Python orchestrator coordinating the end-to-end Insta Bay workflow."""
+"""Synchronous facade over MarketingService for scripts, benchmarks and end-to-end tests.
+
+There is exactly one pipeline implementation (``MarketingService``); this class only runs it
+synchronously and returns the per-item quality outcomes, so benchmark numbers always describe
+the same code path the web app uses.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.analytics.engine import AnalyticsEngine
-from app.analytics.synthetic import SyntheticEngagementGenerator
-from app.approval.manager import ApprovalManager
-from app.brand.loader import load_brand_identity
 from app.core.config import Settings
-from app.core.llm_client import BaseLLMClient, create_llm_client
-from app.evaluator.llm_evaluator import LLMContentEvaluator
-from app.evaluator.validator import ContentValidator
-from app.generator.generator import ContentGenerator
-from app.generator.revision import QualityPipelineOutcome, RevisionWorkflow
-from app.optimizer.engine import OptimizationEngine
-from app.planner.planner import CampaignPlanner
+from app.core.llm_client import BaseLLMClient
+from app.generator.revision import QualityPipelineOutcome
 from app.publishing.base import PublisherAdapter
-from app.publishing.mock_instagram import MockInstagramPublisher
-from app.schemas.brand import BrandIdentity
-from app.schemas.campaign import Campaign, CampaignStatus
-from app.schemas.content import ContentItem
+from app.schemas.campaign import Campaign
 from app.schemas.operations import (
     AnalyticsSummary,
     ApprovalDecision,
@@ -28,7 +21,7 @@ from app.schemas.operations import (
     OptimizationRecommendation,
     PublishingResult,
 )
-from app.storage.repository import MarketingRepository
+from app.services.marketing_service import MarketingService
 
 
 @dataclass
@@ -37,10 +30,12 @@ class CampaignRunResult:
 
     campaign: Campaign
     outcomes: list[QualityPipelineOutcome]
+    planner_tokens: int = 0
+    failed_slots: int = 0
 
 
 class MarketingOrchestrator:
-    """Explicit, traceable orchestrator for the Insta Bay marketing lifecycle."""
+    """Explicit, traceable driver for the Insta Bay marketing lifecycle."""
 
     def __init__(
         self,
@@ -49,34 +44,15 @@ class MarketingOrchestrator:
         publisher: PublisherAdapter | None = None,
         random_state: int = 42,
     ) -> None:
-        """Initialize all domain components with explicit dependency injection."""
         self.settings = settings
-        self.brand: BrandIdentity = load_brand_identity(settings.brand_path)
-        self.repo = MarketingRepository(settings.database_path)
-        self.llm_client = llm_client or create_llm_client(
-            api_key=settings.gemini_api_key,
-            model_name=settings.gemini_model,
-        )
-        self.planner = CampaignPlanner(self.llm_client, settings.prompts_dir)
-        self.generator = ContentGenerator(self.llm_client, settings.prompts_dir)
-        self.validator = ContentValidator()
-        self.evaluator = LLMContentEvaluator(
-            self.llm_client,
-            settings.prompts_dir,
-            pass_threshold=settings.eval_pass_threshold,
-        )
-        self.revision_workflow = RevisionWorkflow(
-            llm_client=self.llm_client,
-            validator=self.validator,
-            evaluator=self.evaluator,
-            prompts_dir=settings.prompts_dir,
-            max_revisions=settings.max_revisions,
-        )
-        self.approval_manager = ApprovalManager(self.repo)
-        self.publisher: PublisherAdapter = publisher or MockInstagramPublisher(self.repo)
-        self.synthetic_generator = SyntheticEngagementGenerator(random_state=random_state)
-        self.analytics_engine = AnalyticsEngine()
-        self.optimizer = OptimizationEngine()
+        self.service = MarketingService(settings, llm_client=llm_client, publisher=publisher, random_state=random_state)
+        self.repo = self.service.repo
+        self.brand = self.service.get_brand()
+        self.llm_client = self.service._get_llm_client()
+        self.approval_manager = self.service.approval_manager
+        self.analytics_engine = self.service.analytics_engine
+        self.optimizer = self.service.optimizer
+        self.validator = self.service.validator
 
     def run_campaign_pipeline(
         self,
@@ -85,29 +61,36 @@ class MarketingOrchestrator:
         target_audience: str = "All Segments",
         duration_days: int = 7,
         optimization_insights: list[str] | None = None,
+        pillar_mix: dict[str, float] | None = None,
+        format_mix: dict[str, float] | None = None,
+        posting_time_by_format: dict[str, str] | None = None,
+        source_campaign_id: str | None = None,
+        start_date: str | None = None,
     ) -> CampaignRunResult:
-        """Plan a campaign, generate all bilingual assets, validate/evaluate, and persist."""
-        campaign = self.planner.create_campaign(
-            brand=self.brand,
+        """Plan a campaign, generate all bilingual assets, validate/evaluate, and persist (synchronously)."""
+        campaign, job = self.service.create_campaign_job(
             name=name,
             objective=objective,
             target_audience=target_audience,
             duration_days=duration_days,
             optimization_insights=optimization_insights,
+            run_async=False,
+            actor="orchestrator",
+            pillar_mix=pillar_mix,
+            format_mix=format_mix,
+            posting_time_by_format=posting_time_by_format,
+            source_campaign_id=source_campaign_id,
+            start_date=start_date,
         )
-        campaign.status = CampaignStatus.ACTIVE
-        self.repo.save_campaign(campaign)
-
-        outcomes: list[QualityPipelineOutcome] = []
-        for slot in campaign.calendar_items:
-            raw_item = self.generator.generate(self.brand, campaign.campaign_id, slot)
-            outcome = self.revision_workflow.run(raw_item, self.brand)
-            self.repo.save_content_item(outcome.item)
-            if outcome.evaluation is not None:
-                self.repo.save_evaluation(outcome.evaluation)
-            outcomes.append(outcome)
-
-        return CampaignRunResult(campaign=campaign, outcomes=outcomes)
+        outcomes = self.service.job_outcomes.get(job.job_id, [])
+        final_job = self.repo.get_job(job.job_id) or job
+        saved = self.repo.get_campaign(campaign.campaign_id) or campaign
+        return CampaignRunResult(
+            campaign=saved,
+            outcomes=outcomes,
+            planner_tokens=job.tokens,
+            failed_slots=final_job.failed,
+        )
 
     def approve_content(
         self,
@@ -117,25 +100,17 @@ class MarketingOrchestrator:
         feedback: str = "",
     ) -> ApprovalDecision:
         """Record a human approval decision for a content item."""
-        return self.approval_manager.record_decision(
-            content_id=content_id,
-            status=status,
-            reviewer=reviewer,
-            feedback=feedback,
-        )
+        if status == ApprovalStatus.APPROVED:
+            return self.service.approve(content_id, reviewer=reviewer, feedback=feedback)
+        return self.approval_manager.record_decision(content_id, status, reviewer=reviewer, feedback=feedback)
 
     def publish_content(self, content_id: str) -> PublishingResult:
         """Publish an approved content item through the configured PublisherAdapter."""
-        return self.publisher.publish(content_id)
+        return self.service.publish_item(content_id, actor="orchestrator")
 
     def simulate_and_analyze_campaign(self, campaign_id: str) -> tuple[AnalyticsSummary, OptimizationRecommendation]:
-        """Generate synthetic engagement metrics for a campaign, analyze, and optimize."""
-        items: list[ContentItem] = self.repo.list_content_for_campaign(campaign_id)
-        metrics = self.synthetic_generator.generate_for_items(items)
-        for m in metrics:
-            self.repo.save_engagement_metrics(m)
-
-        summary = self.analytics_engine.analyze(metrics)
-        recommendation = self.optimizer.recommend(campaign_id, summary)
-        self.repo.save_optimization_recommendation(recommendation)
+        """Ingest metrics for published items, analyze, and produce the next-campaign recommendation."""
+        self.service.ingest_metrics(campaign_id, actor="orchestrator")
+        summary = self.service.run_analysis(campaign_id)
+        recommendation = self.service.get_recommendations(campaign_id)
         return summary, recommendation

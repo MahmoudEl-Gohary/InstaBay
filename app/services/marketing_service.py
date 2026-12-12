@@ -17,7 +17,7 @@ from app.core.llm_client import BaseLLMClient, OfflineDemoLLMClient, create_llm_
 from app.evaluator.llm_evaluator import LLMContentEvaluator
 from app.evaluator.validator import ContentValidator
 from app.generator.generator import ContentGenerator
-from app.generator.revision import RevisionWorkflow
+from app.generator.revision import QualityPipelineOutcome, RevisionWorkflow
 from app.optimizer.engine import OptimizationEngine
 from app.planner.planner import CampaignPlanner
 from app.publishing.base import PublisherAdapter
@@ -42,8 +42,31 @@ from app.schemas.operations import (
 from app.storage.repository import MarketingRepository
 
 
-# Approximate pay-as-you-go estimate for Gemini Flash ($0.10/1M in, $0.40/1M out)
-_EST_COST_PER_TOKEN_USD = 0.00000025
+class ApprovalBlockedError(ValueError):
+    """Raised when a human tries to approve content that fails blocking validation."""
+
+
+def build_publisher(settings: Settings, repo: MarketingRepository) -> PublisherAdapter:
+    """Return the live Meta Graph publisher only when explicitly enabled AND configured, else dry run."""
+    if settings.publishing_mode == "live" and settings.is_live_meta_enabled:
+        from app.publishing.meta_graph import MetaGraphPublisher
+
+        return MetaGraphPublisher(
+            repository=repo,
+            access_token=settings.meta_access_token,
+            ig_user_id=settings.ig_user_id,
+            graph_version=settings.meta_graph_version,
+            default_image_url=settings.meta_image_url,
+            default_video_url=settings.meta_video_url,
+        )
+    return MockInstagramPublisher(
+        repo,
+        graph_version=settings.meta_graph_version,
+        ig_user_id=settings.ig_user_id,
+        image_url=settings.meta_image_url,
+        video_url=settings.meta_video_url,
+        daily_limit=settings.ig_daily_publish_limit,
+    )
 
 
 def _now_iso() -> str:
@@ -81,7 +104,7 @@ class MarketingService:
         self.repo.fail_stale_running_jobs()
 
         self._injected_llm = llm_client
-        self._publisher = publisher or MockInstagramPublisher(self.repo)
+        self._publisher = publisher or build_publisher(settings, self.repo)
         self._random_state = random_state
 
         self.validator = ContentValidator()
@@ -91,6 +114,8 @@ class MarketingService:
         self.optimizer = OptimizationEngine()
 
         self._cancel_flags: dict[str, threading.Event] = {}
+        # Per-job quality outcomes kept in memory for benchmark / orchestrator callers
+        self.job_outcomes: dict[str, list[QualityPipelineOutcome]] = {}
         self._lock = threading.Lock()
         self._worker_threads: list[threading.Thread] = []
 
@@ -98,14 +123,80 @@ class MarketingService:
         """Load and return the current validated BrandIdentity."""
         return load_brand_identity(self.settings.brand_path)
 
+    @property
+    def publisher(self) -> PublisherAdapter:
+        """Active publisher adapter (dry run unless live mode is enabled and configured)."""
+        return self._publisher
+
+    @property
+    def is_live_publishing(self) -> bool:
+        """True only when the live Meta adapter is active."""
+        return not isinstance(self._publisher, MockInstagramPublisher)
+
     def _get_llm_client(self, mode: str | None = None) -> BaseLLMClient:
+        """Generator client: live Gemini when a key is set (unless offline demo is requested)."""
         if self._injected_llm is not None:
             return self._injected_llm
         if mode == "offline_demo":
             return OfflineDemoLLMClient()
-        if mode == "live" and self.settings.is_live_llm_enabled:
-            return create_llm_client(self.settings.gemini_api_key, self.settings.gemini_model)
-        return create_llm_client(self.settings.gemini_api_key, self.settings.gemini_model)
+        return create_llm_client(
+            self.settings.gemini_api_key,
+            self.settings.gemini_model,
+            requests_per_minute=self.settings.gemini_rpm,
+            timeout_seconds=self.settings.llm_timeout_seconds,
+        )
+
+    def _get_judge_client(self, generator: BaseLLMClient) -> BaseLLMClient:
+        """Judge client: a separate model when JUDGE_MODEL is configured (limits self-preference bias)."""
+        if self._injected_llm is not None or generator.mode != "gemini_live" or not self.settings.uses_separate_judge:
+            return generator
+        return create_llm_client(
+            self.settings.gemini_api_key,
+            self.settings.effective_judge_model,
+            requests_per_minute=self.settings.judge_rpm,
+            timeout_seconds=self.settings.llm_timeout_seconds,
+            temperature=0.0,
+        )
+
+    def build_quality_pipeline(self, llm: BaseLLMClient) -> RevisionWorkflow:
+        """Validator + cross-model judge (with generator fallback) + bounded revision."""
+        judge = self._get_judge_client(llm)
+        evaluator = LLMContentEvaluator(
+            judge,
+            self.settings.prompts_dir,
+            pass_threshold=self.settings.eval_pass_threshold,
+            fallback_client=llm if judge is not llm else None,
+        )
+        return RevisionWorkflow(
+            llm_client=llm,
+            validator=self.validator,
+            evaluator=evaluator,
+            prompts_dir=self.settings.prompts_dir,
+            max_revisions=self.settings.max_revisions,
+        )
+
+    def estimate_generation(self, duration_days: int) -> dict[str, Any]:
+        """Estimate tokens / cost / time for a new campaign from this installation's own job history."""
+        items = [
+            ji
+            for job in self.repo.list_jobs(limit=50)
+            for ji in self.repo.list_job_items(job.job_id)
+            if ji.status == JobItemStatus.DONE and ji.tokens > 0
+        ]
+        if not items:
+            return {"has_history": False, "slots": duration_days}
+        avg_tokens = sum(ji.tokens for ji in items) / len(items)
+        avg_latency_s = sum(ji.latency_ms for ji in items) / len(items) / 1000.0
+        # Assume a 4:1 input:output split when only totals are known for history rows
+        est_tokens = int(avg_tokens * duration_days)
+        return {
+            "has_history": True,
+            "slots": duration_days,
+            "samples": len(items),
+            "tokens": est_tokens,
+            "cost_usd": self.settings.estimate_cost_usd(int(est_tokens * 0.8), int(est_tokens * 0.2)),
+            "seconds": int(avg_latency_s * duration_days),
+        }
 
     def create_campaign_job(
         self,
@@ -118,6 +209,10 @@ class MarketingService:
         mode: str | None = None,
         actor: str = "user",
         run_async: bool = True,
+        pillar_mix: dict[str, float] | None = None,
+        format_mix: dict[str, float] | None = None,
+        posting_time_by_format: dict[str, str] | None = None,
+        source_campaign_id: str | None = None,
     ) -> tuple[Campaign, JobRecord]:
         """Plan a campaign calendar, create a generation job, and start background processing."""
         brand = self.get_brand()
@@ -131,7 +226,14 @@ class MarketingService:
             target_audience=target_audience,
             duration_days=duration_days,
             optimization_insights=optimization_insights,
+            pillar_mix=pillar_mix,
+            format_mix=format_mix,
+            posting_time_by_format=posting_time_by_format,
         )
+        campaign.source_campaign_id = source_campaign_id
+        campaign.pillar_mix = pillar_mix or {p.name: float(p.target_share_pct) for p in brand.content_pillars}
+        campaign.format_mix = format_mix or {k: float(v) for k, v in brand.format_mix.items()}
+        campaign.posting_time_by_format = posting_time_by_format or {}
 
         base_date = date.fromisoformat(start_date) if start_date else date.today()
         for slot in campaign.calendar_items:
@@ -147,6 +249,8 @@ class MarketingService:
             campaign_id=campaign.campaign_id,
             status=JobStatus.QUEUED,
             total=len(campaign.calendar_items),
+            tokens=planner.last_token_usage,
+            cost_usd=self.settings.estimate_cost_usd(int(planner.last_token_usage * 0.8), int(planner.last_token_usage * 0.2)),
         )
         self.repo.save_job(job)
 
@@ -167,7 +271,12 @@ class MarketingService:
             event="campaign_job_created",
             entity_type="campaign",
             entity_id=campaign.campaign_id,
-            detail={"job_id": job.job_id, "duration_days": duration_days, "mode": llm.mode},
+            detail={
+                "job_id": job.job_id,
+                "duration_days": duration_days,
+                "mode": llm.mode,
+                "source_campaign_id": source_campaign_id,
+            },
         )
 
         cancel_event = threading.Event()
@@ -208,16 +317,7 @@ class MarketingService:
         brand = self.get_brand()
         llm = self._get_llm_client(mode=mode)
         generator = ContentGenerator(llm, self.settings.prompts_dir)
-        evaluator = LLMContentEvaluator(
-            llm, self.settings.prompts_dir, pass_threshold=self.settings.eval_pass_threshold
-        )
-        revision_wf = RevisionWorkflow(
-            llm_client=llm,
-            validator=self.validator,
-            evaluator=evaluator,
-            prompts_dir=self.settings.prompts_dir,
-            max_revisions=self.settings.max_revisions,
-        )
+        revision_wf = self.build_quality_pipeline(llm)
 
         job.status = JobStatus.RUNNING
         job.started_at = job.started_at or _now_iso()
@@ -230,6 +330,7 @@ class MarketingService:
         done_count = sum(1 for ji in job_items if ji.status == JobItemStatus.DONE)
         failed_count = 0
         total_tokens = job.tokens
+        total_cost = job.cost_usd
 
         for ji in job_items:
             if ji.status == JobItemStatus.DONE:
@@ -267,7 +368,13 @@ class MarketingService:
                 ji.status = JobItemStatus.VALIDATING
                 self.repo.save_job_item(ji)
 
-                outcome = revision_wf.run(raw_item, brand)
+                stage_map = {"evaluating": JobItemStatus.EVALUATING, "revising": JobItemStatus.REVISING}
+
+                def _on_stage(stage: str, _ji: JobItemRecord = ji) -> None:
+                    _ji.status = stage_map.get(stage, _ji.status)
+                    self.repo.save_job_item(_ji)
+
+                outcome = revision_wf.run(raw_item, brand, on_stage=_on_stage)
                 item = outcome.item
                 item.planned_date = slot.planned_date
                 item.scheduled_at = slot.scheduled_at
@@ -283,16 +390,21 @@ class MarketingService:
                 self.repo.save_content_item(item)
                 if outcome.evaluation is not None:
                     self.repo.save_evaluation(outcome.evaluation)
+                self.job_outcomes.setdefault(job_id, []).append(outcome)
 
                 ji.status = JobItemStatus.DONE
                 ji.content_id = item.content_id
-                ji.tokens = item.token_usage
+                ji.tokens = item.token_usage + outcome.judge_tokens
                 ji.latency_ms = item.generation_latency_ms
                 ji.finished_at = _now_iso()
                 self.repo.save_job_item(ji)
 
                 done_count += 1
-                total_tokens += item.token_usage
+                total_tokens += item.token_usage + outcome.judge_tokens
+                total_cost += self.settings.estimate_cost_usd(
+                    item.input_tokens + int(outcome.judge_tokens * 0.8),
+                    item.output_tokens + int(outcome.judge_tokens * 0.2),
+                )
             except Exception as exc:  # noqa: BLE001
                 ji.status = JobItemStatus.FAILED
                 ji.error = str(exc)
@@ -310,13 +422,13 @@ class MarketingService:
             job.done = done_count
             job.failed = failed_count
             job.tokens = total_tokens
-            job.cost_usd = round(total_tokens * _EST_COST_PER_TOKEN_USD, 6)
+            job.cost_usd = round(total_cost, 6)
             self.repo.save_job(job)
 
         job.done = done_count
         job.failed = failed_count
         job.tokens = total_tokens
-        job.cost_usd = round(total_tokens * _EST_COST_PER_TOKEN_USD, 6)
+        job.cost_usd = round(total_cost, 6)
         job.finished_at = _now_iso()
         if failed_count == 0:
             job.status = JobStatus.DONE
@@ -345,6 +457,36 @@ class MarketingService:
         if job is None:
             return None, []
         return job, self.repo.list_job_items(job_id)
+
+    def delete_campaign(self, campaign_id: str, actor: str = "user") -> dict[str, Any]:
+        """Permanently delete a campaign and all its derived data.
+
+        Refuses while a generation job for it is queued or running (cancel it first). Deleting a
+        live-published campaign does NOT remove posts from Instagram — only local records.
+        Campaigns that were optimized from this one keep working; their "learned from" link is dropped.
+        """
+        campaign = self.repo.get_campaign(campaign_id)
+        if campaign is None:
+            raise ValueError("Campaign not found.")
+        jobs = self.repo.list_jobs(campaign_id=campaign_id, limit=50)
+        if any(j.status in (JobStatus.QUEUED, JobStatus.RUNNING) for j in jobs):
+            raise ApprovalBlockedError("A generation job is still running for this campaign. Cancel it first.")
+        live_published = sum(1 for _, p in self.published_items(campaign_id) if not p.is_mock)
+        removed = self.repo.delete_campaign(campaign_id)
+        for j in jobs:
+            self.job_outcomes.pop(j.job_id, None)
+        for child in self.repo.list_campaigns():
+            if child.source_campaign_id == campaign_id:
+                child.source_campaign_id = None
+                self.repo.save_campaign(child)
+        self.repo.log_audit(
+            actor=actor,
+            event="campaign_deleted",
+            entity_type="campaign",
+            entity_id=campaign_id,
+            detail={"name": campaign.name, "content_items": removed, "live_published_items": live_published},
+        )
+        return {"name": campaign.name, "content_items": removed, "live_published_items": live_published}
 
     def cancel_job(self, job_id: str, actor: str = "user") -> JobRecord | None:
         """Signal a running job to cancel cleanly."""
@@ -476,7 +618,19 @@ class MarketingService:
         reviewer: str = "human_reviewer",
         feedback: str = "",
     ) -> ApprovalDecision:
-        """Approve a content item bound to its current content hash."""
+        """Approve a content item bound to its current content hash.
+
+        Raises:
+            ApprovalBlockedError: If the item fails blocking validation (fix or regenerate first).
+        """
+        item = self.repo.get_content_item(content_id)
+        if item is None:
+            raise ValueError(f"ContentItem '{content_id}' not found.")
+        validation = self.validator.validate(item, self.get_brand())
+        if not validation.is_valid:
+            raise ApprovalBlockedError(
+                "Cannot approve: content fails blocking checks (" + "; ".join(validation.errors) + ")."
+            )
         decision = self.approval_manager.record_decision(
             content_id=content_id,
             status=ApprovalStatus.APPROVED,
@@ -614,21 +768,35 @@ class MarketingService:
         llm = self._get_llm_client(mode=mode)
         generator = ContentGenerator(llm, self.settings.prompts_dir)
         fresh = generator.generate(brand, campaign.campaign_id, slot)
+        # Same quality gate as the batch job: validation, judge, bounded auto-revision
+        outcome = self.build_quality_pipeline(llm).run(fresh, brand)
+        fresh = outcome.item
 
         item.post = fresh.post
         item.reel_storyboard = fresh.reel_storyboard
-        item.revision_count += 1
+        item.revision_count += 1 + fresh.revision_count
         item.generation_latency_ms = fresh.generation_latency_ms
-        item.token_usage += fresh.token_usage
+        item.token_usage += fresh.token_usage + outcome.judge_tokens
+        item.input_tokens += fresh.input_tokens
+        item.output_tokens += fresh.output_tokens
         item.llm_mode = fresh.llm_mode
+        item.generation_model = fresh.generation_model or item.generation_model
         item.content_hash = compute_content_hash(item)
         item.updated_at = datetime.now(timezone.utc)
 
-        val = self.validator.validate(item, brand)
+        val = outcome.validation
         item.status = ContentStatus.PENDING_APPROVAL if val.is_valid else ContentStatus.VALIDATION_FAILED
-        item.status_reason = "; ".join(val.errors) if val.errors else "Regenerated; approval reset."
+        if val.errors:
+            item.status_reason = "; ".join(val.errors)
+        elif outcome.evaluation is not None and outcome.evaluation.detected_problems:
+            item.status_reason = "Regenerated; judge notes: " + "; ".join(outcome.evaluation.detected_problems)
+        else:
+            item.status_reason = "Regenerated; approval reset."
 
         self.repo.save_content_item(item)
+        if outcome.evaluation is not None:
+            outcome.evaluation.content_id = item.content_id
+            self.repo.save_evaluation(outcome.evaluation)
         self.repo.log_audit(
             actor=actor,
             event="content_regenerated",
@@ -667,10 +835,51 @@ class MarketingService:
                 results.append(self.publish_item(item.content_id, actor=actor))
         return results
 
+    def published_items(self, campaign_id: str) -> list[tuple[ContentItem, PublishingResult]]:
+        """Return (item, latest publish result) for every successfully published item in a campaign."""
+        pairs: list[tuple[ContentItem, PublishingResult]] = []
+        for item in self.repo.list_content_for_campaign(campaign_id):
+            pub = self.repo.get_latest_publishing_result(item.content_id)
+            if pub is not None and pub.status == PublishingStatus.PUBLISHED:
+                pairs.append((item, pub))
+        return pairs
+
     def ingest_metrics(self, campaign_id: str, actor: str = "system") -> list[EngagementMetrics]:
-        """Generate and persist seeded synthetic engagement metrics for a campaign."""
-        items = self.repo.list_content_for_campaign(campaign_id)
-        metrics = self.synthetic_generator.generate_for_items(items)
+        """Ingest engagement for PUBLISHED items only.
+
+        Live-published media (real IG media id + Meta credentials) are read from Instagram Insights;
+        dry-run publications are measured by the content-aware simulator. Idempotent per item.
+        """
+        published = self.published_items(campaign_id)
+        metrics: list[EngagementMetrics] = []
+        live_pairs = [(i, p) for i, p in published if not p.is_mock and p.media_id]
+        sim_items = [i for i, p in published if p.is_mock or not p.media_id]
+
+        if live_pairs and self.settings.is_live_meta_enabled:
+            from app.analytics.meta_insights import MetaInsightsClient
+
+            client = MetaInsightsClient(self.settings.meta_access_token, self.settings.meta_graph_version)
+            for item, pub in live_pairs:
+                try:
+                    m = client.fetch_media_metrics(
+                        media_id=str(pub.media_id),
+                        content_id=item.content_id,
+                        campaign_id=item.campaign_id,
+                        pillar=item.pillar,
+                        content_format=item.content_format,
+                        target_audience=item.post.target_audience,
+                        declared_duration_seconds=(
+                            item.reel_storyboard.suggested_duration_seconds if item.reel_storyboard else None
+                        ),
+                    )
+                    m.metric_id = f"met_{item.content_id}_real"
+                    metrics.append(m)
+                except Exception as exc:  # noqa: BLE001
+                    self.repo.log_audit("system", "insights_failed", "content", item.content_id, {"error": str(exc)[:200]})
+        else:
+            sim_items += [i for i, _ in live_pairs]
+
+        metrics += self.synthetic_generator.generate_for_items(sim_items)
         for m in metrics:
             self.repo.save_engagement_metrics(m)
         self.repo.log_audit(
@@ -678,19 +887,45 @@ class MarketingService:
             event="metrics_ingested",
             entity_type="campaign",
             entity_id=campaign_id,
-            detail={"count": len(metrics), "source": "synthetic"},
+            detail={
+                "count": len(metrics),
+                "real": sum(1 for m in metrics if m.data_source.value == "real"),
+                "synthetic": sum(1 for m in metrics if m.data_source.value == "synthetic"),
+            },
         )
         return metrics
 
     def run_analysis(self, campaign_id: str) -> AnalyticsSummary:
         """Compute analytics summary for a campaign's persisted metrics."""
         metrics = self.repo.list_metrics_for_campaign(campaign_id)
-        return self.analytics_engine.analyze(metrics)
+        items = self.repo.list_content_for_campaign(campaign_id)
+        return self.analytics_engine.analyze(metrics, items=items)
+
+    def compute_recommendations(self, campaign_id: str) -> OptimizationRecommendation:
+        """Compute (without persisting) optimization recommendations from campaign metrics."""
+        summary = self.run_analysis(campaign_id)
+        campaign = self.repo.get_campaign(campaign_id)
+        brand = self.get_brand()
+        pillar_base = (campaign.pillar_mix if campaign and campaign.pillar_mix else None) or {
+            p.name: float(p.target_share_pct) for p in brand.content_pillars
+        }
+        pillar_base = {k: v for k, v in pillar_base.items() if k in set(brand.pillar_names)} or {
+            p.name: float(p.target_share_pct) for p in brand.content_pillars
+        }
+        format_base = (campaign.format_mix if campaign and campaign.format_mix else None) or {
+            k: float(v) for k, v in brand.format_mix.items()
+        }
+        return self.optimizer.recommend(
+            campaign_id,
+            summary,
+            baseline_pillar_mix=pillar_base,
+            baseline_format_mix=format_base,
+            posting_times=brand.posting_times,
+        )
 
     def get_recommendations(self, campaign_id: str) -> OptimizationRecommendation:
         """Compute and persist optimization recommendations from campaign metrics."""
-        summary = self.run_analysis(campaign_id)
-        rec = self.optimizer.recommend(campaign_id, summary)
+        rec = self.compute_recommendations(campaign_id)
         self.repo.save_optimization_recommendation(rec)
         self.repo.log_audit(
             actor="system",
@@ -709,21 +944,26 @@ class MarketingService:
         mode: str | None = None,
         actor: str = "user",
         run_async: bool = True,
+        start_date: str | None = None,
     ) -> tuple[Campaign, JobRecord]:
-        """Create a follow-up campaign preloaded with recommendations from a prior campaign."""
-        rec = self.repo.get_latest_optimization(previous_campaign_id)
-        if rec is None:
-            rec = self.get_recommendations(previous_campaign_id)
-        campaign_name = name or f"Follow-up from {previous_campaign_id}"
+        """Create a follow-up campaign that applies the previous campaign's structured recommendations."""
+        rec = self.get_recommendations(previous_campaign_id)
+        prev = self.repo.get_campaign(previous_campaign_id)
+        campaign_name = name or f"{prev.name if prev else previous_campaign_id} — optimized"
         return self.create_campaign_job(
             name=campaign_name,
-            objective="Apply optimization insights from previous campaign",
-            target_audience="All Segments",
+            objective=prev.objective if prev else "Apply optimization insights from previous campaign",
+            target_audience=prev.target_audience if prev else "All Segments",
             duration_days=duration_days,
+            start_date=start_date,
             optimization_insights=rec.action_items,
             mode=mode,
             actor=actor,
             run_async=run_async,
+            pillar_mix=rec.recommended_pillar_mix or None,
+            format_mix=rec.recommended_format_mix or None,
+            posting_time_by_format=rec.recommended_posting_times or None,
+            source_campaign_id=previous_campaign_id,
         )
 
     def run_benchmark(self, mode: str = "offline") -> dict[str, Any]:

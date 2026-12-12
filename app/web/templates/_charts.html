@@ -1,0 +1,90 @@
+{# JS-free chart macros. Every bar has a tooltip (title), a visible value label, and charts ship a table view. #}
+
+{% macro hbar(chart, title="", caption="") -%}
+<figure class="chart">
+    {% if title %}<figcaption class="chart-title">{{ title }}{% if caption %} <span class="muted">· {{ caption }}</span>{% endif %}</figcaption>{% endif %}
+    {% if chart.rows %}
+    <div class="hbar" role="list">
+        {% for r in chart.rows %}
+        <div class="hbar-row" role="listitem" title="{{ r.tip }}">
+            <span class="hbar-label">{{ r.label }}{% if r.best %} <span class="tag-best">Best</span>{% endif %}</span>
+            <span class="hbar-track">
+                <span class="hbar-fill" style="width: {{ r.pct }}%"></span>
+                {% if chart.ref_pct %}<span class="hbar-ref" style="left: {{ chart.ref_pct }}%"></span>{% endif %}
+            </span>
+            <span class="hbar-value">{{ r.value }}{{ chart.unit }}{% if r.n %} <span class="muted">n={{ r.n }}</span>{% endif %}</span>
+        </div>
+        {% endfor %}
+    </div>
+    {% if chart.ref_pct %}<p class="chart-note"><span class="ref-key"></span> {{ chart.ref_label }}: {{ chart.ref_value }}{{ chart.unit }} · hover a bar for all rates</p>{% endif %}
+    <details class="chart-table">
+        <summary>Show as table</summary>
+        <table>
+            <thead><tr><th>Group</th><th>{{ chart.metric_label }}</th><th>n</th></tr></thead>
+            <tbody>{% for r in chart.rows %}<tr><td>{{ r.label }}</td><td>{{ r.value }}{{ chart.unit }}</td><td>{{ r.n }}</td></tr>{% endfor %}</tbody>
+        </table>
+    </details>
+    {% else %}
+    <p class="muted">No data yet.</p>
+    {% endif %}
+</figure>
+{%- endmacro %}
+
+{% macro compare(chart, title="") -%}
+<figure class="chart">
+    {% if title %}<figcaption class="chart-title">{{ title }}</figcaption>{% endif %}
+    <div class="legend">
+        <span><i class="swatch" style="background: {{ chart.before_color }}"></i>{{ chart.before_label }}</span>
+        <span><i class="swatch" style="background: {{ chart.after_color }}"></i>{{ chart.after_label }}</span>
+    </div>
+    <div class="hbar">
+        {% for r in chart.rows %}
+        <div class="hbar-row hbar-pair" title="{{ r.label }} · {{ chart.before_label }}: {{ r.before }}{{ chart.unit }} → {{ chart.after_label }}: {{ r.after }}{{ chart.unit }} ({{ '%+g'|format(r.delta) }})">
+            <span class="hbar-label">{{ r.label }}</span>
+            <span class="hbar-stack">
+                <span class="hbar-track"><span class="hbar-fill" style="width: {{ r.before_pct }}%; background: {{ chart.before_color }}"></span></span>
+                <span class="hbar-track"><span class="hbar-fill" style="width: {{ r.after_pct }}%; background: {{ chart.after_color }}"></span></span>
+            </span>
+            <span class="hbar-value">{{ r.before }} → <strong>{{ r.after }}</strong>{{ chart.unit }}
+                <span class="{% if r.delta > 0 %}delta-up{% elif r.delta < 0 %}delta-down{% else %}muted{% endif %}">{{ '%+g'|format(r.delta) }}</span></span>
+        </div>
+        {% endfor %}
+    </div>
+    <details class="chart-table">
+        <summary>Show as table</summary>
+        <table>
+            <thead><tr><th>Group</th><th>{{ chart.before_label }}</th><th>{{ chart.after_label }}</th><th>Change</th></tr></thead>
+            <tbody>{% for r in chart.rows %}<tr><td>{{ r.label }}</td><td>{{ r.before }}{{ chart.unit }}</td><td>{{ r.after }}{{ chart.unit }}</td><td>{{ '%+g'|format(r.delta) }}</td></tr>{% endfor %}</tbody>
+        </table>
+    </details>
+</figure>
+{%- endmacro %}
+
+{% macro mix(segments, title="") -%}
+<figure class="chart">
+    {% if title %}<figcaption class="chart-title">{{ title }}</figcaption>{% endif %}
+    <div class="stackbar" role="img" aria-label="{% for s in segments %}{{ s.label }} {{ s.pct }}%{% if not loop.last %}, {% endif %}{% endfor %}">
+        {% for s in segments %}<span class="stackbar-seg" style="width: {{ s.pct }}%; background: {{ s.color }}" title="{{ s.label }}: {{ s.pct }}%"></span>{% endfor %}
+    </div>
+    <div class="legend">
+        {% for s in segments %}<span><i class="swatch" style="background: {{ s.color }}"></i>{{ s.label }} <strong>{{ s.pct|round(0)|int }}%</strong></span>{% endfor %}
+    </div>
+</figure>
+{%- endmacro %}
+
+{% macro funnel(steps, title="") -%}
+{# steps: list of (label, value, total) — loop progress #}
+<figure class="chart">
+    {% if title %}<figcaption class="chart-title">{{ title }}</figcaption>{% endif %}
+    <div class="hbar">
+        {% set top = (steps[0][1] if steps and steps[0][1] else 1) %}
+        {% for label, value in steps %}
+        <div class="hbar-row" title="{{ label }}: {{ value }} of {{ top }}">
+            <span class="hbar-label">{{ label }}</span>
+            <span class="hbar-track"><span class="hbar-fill" style="width: {{ (value / top * 100)|round(1) if top else 0 }}%"></span></span>
+            <span class="hbar-value">{{ value }} <span class="muted">/ {{ top }}</span></span>
+        </div>
+        {% endfor %}
+    </div>
+</figure>
+{%- endmacro %}

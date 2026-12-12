@@ -13,6 +13,6 @@ def test_load_settings_defaults(tmp_path: Path, monkeypatch: object) -> None:
     monkeypatch.delenv("GEMINI_MODEL", raising=False)  # type: ignore[attr-defined]
     settings = load_settings(env_file=tmp_path / "missing.env")
     assert settings.is_live_llm_enabled is False
-    assert settings.gemini_model == "gemini-2.5-flash"
+    assert settings.gemini_model == "gemini-3.5-flash-lite"
     assert settings.max_revisions == 1
     assert settings.brand_path == PROJECT_ROOT / "data" / "brand" / "instabay.json"

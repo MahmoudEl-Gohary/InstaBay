@@ -52,5 +52,9 @@ class Campaign(BaseModel):
     duration_days: int = Field(default=7, ge=1, le=30)
     status: CampaignStatus = CampaignStatus.DRAFT
     optimization_context: list[str] = Field(default_factory=list)
+    source_campaign_id: str | None = None
+    pillar_mix: dict[str, float] = Field(default_factory=dict)
+    format_mix: dict[str, float] = Field(default_factory=dict)
+    posting_time_by_format: dict[str, str] = Field(default_factory=dict)
     calendar_items: list[ContentCalendarItem] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

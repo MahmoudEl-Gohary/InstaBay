@@ -1,0 +1,122 @@
+{
+  "run_timestamp_utc": "20261212T074446Z",
+  "llm_mode": "gemini_live",
+  "generator_model": "gemini-3.5-flash-lite",
+  "judge_models_used": [
+    "gemini-3.5-flash"
+  ],
+  "assets": 14,
+  "brand_consistency": {
+    "mean": 4.45,
+    "std": 0.18,
+    "n": 14
+  },
+  "arabic_quality": {
+    "mean": 4.1,
+    "std": 0.47,
+    "n": 14
+  },
+  "arabic_fluency": {
+    "mean": 4.11,
+    "std": 0.61,
+    "n": 14
+  },
+  "arabic_naturalness": {
+    "mean": 4.09,
+    "std": 0.38,
+    "n": 14
+  },
+  "overall_judge_score": {
+    "mean": 4.24,
+    "std": 0.19,
+    "n": 14
+  },
+  "self_judge_bias": {
+    "self_judge_model": "gemini-3.5-flash-lite",
+    "mean_delta_avg_score": 0.41,
+    "mean_delta_brand_consistency": 0.29,
+    "n": 14
+  },
+  "human_arabic_agreement": null,
+  "first_pass_valid_pct": 100.0,
+  "revision_rate_pct": 0.0,
+  "escalated_to_human_pct": 0.0,
+  "blocked_at_approval": 0,
+  "failed_slots": 0,
+  "content_loop": {
+    "baseline_save_rate_pct": 2.12,
+    "optimized_save_rate_pct": 2.85,
+    "save_rate_uplift_pct": 34.43,
+    "baseline_engagement_rate_pct": 7.27,
+    "optimized_engagement_rate_pct": 8.22,
+    "engagement_rate_uplift_pct": 13.07,
+    "measured_items": [
+      7,
+      7
+    ],
+    "baseline_format_mix": {
+      "reel": 40.0,
+      "carousel": 30.0,
+      "feed_post": 30.0
+    },
+    "optimized_format_mix": {
+      "reel": 32.0,
+      "carousel": 45.0,
+      "feed_post": 23.0
+    },
+    "optimized_pillar_mix": {
+      "Red Sea & Reef Discovery": 23.0,
+      "Relaxed-Luxury Stays & Spa": 50.0,
+      "Golden Hour & Dining": 10.0,
+      "Local Hurghada & Guest Moments": 17.0
+    },
+    "optimized_posting_times": {
+      "feed_post": "12:30 EET"
+    }
+  },
+  "policy_simulation": {
+    "fixed_brand_mix": {
+      "mean_uplift_pct": 0.88,
+      "ci95_half_width_pct": 1.79,
+      "runs": 100,
+      "final_week_distinct_pillars": 4.0,
+      "pillars_available": 4
+    },
+    "rule_based_optimizer": {
+      "mean_uplift_pct": 21.62,
+      "ci95_half_width_pct": 3.77,
+      "runs": 100,
+      "final_week_distinct_pillars": 3.76,
+      "pillars_available": 4
+    },
+    "thompson_bandit": {
+      "mean_uplift_pct": 27.69,
+      "ci95_half_width_pct": 4.03,
+      "runs": 100,
+      "final_week_distinct_pillars": 2.91,
+      "pillars_available": 4
+    },
+    "oracle": {
+      "mean_uplift_pct": 71.88,
+      "ci95_half_width_pct": 5.05,
+      "runs": 100,
+      "final_week_distinct_pillars": 1.0,
+      "pillars_available": 4
+    }
+  },
+  "tokens_total": 128095,
+  "tokens_per_asset": 9149.6,
+  "cost_usd_payg_total": 0.02149,
+  "cost_usd_payg_per_asset": 0.001535,
+  "price_basis_usd_per_m": [
+    0.1,
+    0.4
+  ],
+  "generation_latency_ms_p50": 1552.2,
+  "generation_latency_ms_p95": 2741.2,
+  "wall_clock_s_per_asset_incl_judge_and_pacing": 14.0,
+  "autonomy_unattended_pct": 81.6,
+  "automated_actions": 62,
+  "human_decisions": 14,
+  "benchmark_wall_clock_s": 253.5
+}

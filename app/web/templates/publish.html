@@ -3,51 +3,45 @@
 {% block title %}Publish — {{ campaign.name }}{% endblock %}
 {% block content %}
 <h1>Publish: {{ campaign.name }}</h1>
-<div class="row" style="margin-bottom: 12px;">
+<p class="muted">
     {% if publishing_mode == "live" %}
-        <span class="badge badge-bad">Mode: live</span>
+    <strong class="error-text">Live mode:</strong> approved items are sent to Instagram via the Graph API after a confirmation step.
     {% else %}
-        <span class="badge badge-muted">Mode: {{ publishing_mode }}</span>
+    <strong>Dry run:</strong> every gate (approval hash, caption limits, 24 h quota) is enforced and the exact Graph API calls are recorded, but nothing leaves this machine. See <code>docs/GO_LIVE.md</code> to switch to live.
     {% endif %}
-    <span class="chip">Published in last 24h: {{ published_last_24h }}</span>
-    {% if meta_enabled %}
-        <span class="badge badge-ok">Meta credentials: Configured</span>
-    {% else %}
-        <span class="badge badge-muted">Meta credentials: Not set (dry run only)</span>
-    {% endif %}
+</p>
+
+<div class="stat-grid">
+    <div class="stat"><div class="stat-value">{{ ready_to_publish_count }}</div><div class="stat-label">Approved &amp; ready</div></div>
+    <div class="stat {% if published_last_24h >= daily_limit %}stat-bad{% endif %}"><div class="stat-value">{{ published_last_24h }} / {{ daily_limit }}</div><div class="stat-label">API posts in rolling 24 h</div></div>
+    <div class="stat"><div class="stat-value">{{ "Set" if meta_enabled else "Not set" }}</div><div class="stat-label">Meta credentials · Graph {{ graph_version }}</div></div>
 </div>
 
 <div class="card row">
     <form method="post" action="/campaigns/{{ campaign.campaign_id }}/publish-approved" class="inline-form">
         <button type="submit" class="btn-primary" {% if ready_to_publish_count == 0 %}disabled{% endif %}>
-            Publish all approved ({{ ready_to_publish_count }})
+            {% if publishing_mode == "live" %}Publish all approved ({{ ready_to_publish_count }}) to Instagram{% else %}Dry-run publish all approved ({{ ready_to_publish_count }}){% endif %}
         </button>
     </form>
-    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/results">Next: View results</a>
+    {% if ready_to_publish_count == 0 %}<a class="btn" href="/campaigns/{{ campaign.campaign_id }}/review">Approve items first</a>{% endif %}
+    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/results">Next: Results &rarr;</a>
 </div>
 
 <div class="table-wrap">
     <table>
         <thead>
-            <tr>
-                <th>Day</th>
-                <th>Pillar</th>
-                <th>Format</th>
-                <th>Status</th>
-                <th>Approval</th>
-                <th>Last publish result</th>
-                <th>Action</th>
-            </tr>
+            <tr><th>Day</th><th>Scheduled</th><th>Pillar</th><th>Format</th><th>Status</th><th>Approval</th><th>Last publish result</th><th>Action</th></tr>
         </thead>
         <tbody>
         {% for r in rows %}
             <tr>
                 <td>{{ r.item.day_number }}</td>
+                <td>{{ r.item.scheduled_at or "-" }}</td>
                 <td>{{ r.item.pillar }}</td>
                 <td>{{ r.item.content_format.value.replace("_", " ").title() }}</td>
                 <td>{{ badge(r.status_label) }}</td>
                 <td>
-                    {% if r.is_approved %}<span class="badge badge-ok" title="Content hash verified">Approved</span>
+                    {% if r.is_approved %}<span class="badge badge-ok" title="Approval matches the current content hash">Approved ✓ hash</span>
                     {% else %}<span class="badge badge-muted">Not approved</span>{% endif %}
                 </td>
                 <td>
@@ -55,6 +49,15 @@
                         {{ badge(r.publishing.status.value) }}
                         {% if r.publishing.media_id %}<div class="muted"><code>{{ r.publishing.media_id }}</code></div>{% endif %}
                         {% if r.publishing.error_message %}<div class="error-text" style="font-size:12px;">{{ r.publishing.error_message }}</div>{% endif %}
+                        {% if r.publishing.request_plan %}
+                        <details>
+                            <summary class="muted" style="font-size:12px;">Graph API calls ({{ r.publishing.request_plan|length }})</summary>
+                            <pre class="plan">{% for call in r.publishing.request_plan %}{{ call.step }}: {{ call.method }} {{ call.url }}
+{% for k, v in call.params.items() %}{% if k != "caption" %}    {{ k }}={{ v }}
+{% else %}    caption=({{ v|length }} chars)
+{% endif %}{% endfor %}{% endfor %}</pre>
+                        </details>
+                        {% endif %}
                     {% else %}<span class="muted">Not published</span>{% endif %}
                 </td>
                 <td>
@@ -63,7 +66,7 @@
                         <button type="submit">{% if publishing_mode == "live" %}Send (live){% else %}Send (dry run){% endif %}</button>
                     </form>
                     {% else %}
-                    <a href="/content/{{ r.item.content_id }}">Open review</a>
+                    <a href="/content/{{ r.item.content_id }}">Open</a>
                     {% endif %}
                 </td>
             </tr>

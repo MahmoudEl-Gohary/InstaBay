@@ -13,23 +13,46 @@
     {
       "name": "Egyptian Domestic Travelers",
       "description": "Cairo and Alexandria professionals, couples, and families seeking a quick Red Sea weekend reset with great food, calm beaches, and effortless hospitality.",
-      "primary_languages": ["Arabic", "English"],
+      "primary_languages": [
+        "Arabic",
+        "English"
+      ],
       "arabic_register": "Warm Egyptian-leaning colloquial-MSA blend (natural, friendly, unforced).",
-      "key_motivators": ["Weekend escape", "Warm Egyptian hospitality", "Family-friendly beach calm", "Golden-hour aesthetics"]
+      "key_motivators": [
+        "Weekend escape",
+        "Warm Egyptian hospitality",
+        "Family-friendly beach calm",
+        "Golden-hour aesthetics"
+      ]
     },
     {
       "name": "GCC Visitors",
       "description": "Travelers from Saudi Arabia, UAE, and Kuwait looking for private coastal relaxation, refined spa experiences, and family-oriented beachfront comfort.",
-      "primary_languages": ["Arabic", "English"],
+      "primary_languages": [
+        "Arabic",
+        "English"
+      ],
       "arabic_register": "Gulf-friendly Modern Standard Arabic (polished, welcoming, privacy-conscious).",
-      "key_motivators": ["Privacy and comfort", "Spa and wellness", "Sea-view dining", "Seamless service"]
+      "key_motivators": [
+        "Privacy and comfort",
+        "Spa and wellness",
+        "Sea-view dining",
+        "Seamless service"
+      ]
     },
     {
       "name": "European Tourists",
       "description": "Sun-seekers and diving/snorkeling enthusiasts from Germany, UK, and Central Europe drawn to crystal-clear Red Sea reefs and year-round warmth.",
-      "primary_languages": ["English"],
+      "primary_languages": [
+        "English"
+      ],
       "arabic_register": "Simple, clear Modern Standard Arabic for secondary bilingual captions.",
-      "key_motivators": ["Snorkeling and coral reefs", "Year-round sunshine", "Relaxed-luxury value", "Authentic coastal atmosphere"]
+      "key_motivators": [
+        "Snorkeling and coral reefs",
+        "Year-round sunshine",
+        "Relaxed-luxury value",
+        "Authentic coastal atmosphere"
+      ]
     }
   ],
   "tone_of_voice": [
@@ -57,7 +80,12 @@
     "award-winning Michelin",
     "free unlimited flights",
     "book now or miss out forever",
-    "luxury overload"
+    "luxury overload",
+    "أرخص",
+    "الأفضل في العالم",
+    "تذكرة مجانية",
+    "احجز الآن أو ستفوتك الفرصة للأبد",
+    "أقل سعر مضمون"
   ],
   "content_pillars": [
     {
@@ -106,10 +134,29 @@
     "translation_policy": "Arabic and English captions must convey the same campaign message and CTA while using culturally natural phrasing in each language."
   },
   "hashtag_strategy": {
-    "branded_tags": ["#InstaBayHurghada", "#InstaBayRedSea", "#EveryMomentWorthPosting"],
-    "destination_tags": ["#Hurghada", "#RedSeaEgypt", "#VisitEgypt", "#RedSea"],
-    "niche_tags": ["#RedSeaSnorkeling", "#CoastalSanctuary", "#BeachResortLife", "#SlowTravelEgypt"],
-    "arabic_tags": ["#الغردقة", "#البحر_الأحمر", "#انستا_باي", "#سياحة_مصر"],
+    "branded_tags": [
+      "#InstaBayHurghada",
+      "#InstaBayRedSea",
+      "#EveryMomentWorthPosting"
+    ],
+    "destination_tags": [
+      "#Hurghada",
+      "#RedSeaEgypt",
+      "#VisitEgypt",
+      "#RedSea"
+    ],
+    "niche_tags": [
+      "#RedSeaSnorkeling",
+      "#CoastalSanctuary",
+      "#BeachResortLife",
+      "#SlowTravelEgypt"
+    ],
+    "arabic_tags": [
+      "#الغردقة",
+      "#البحر_الأحمر",
+      "#انستا_باي",
+      "#سياحة_مصر"
+    ],
     "max_hashtags_per_post": 10
   },
   "posting_cadence": "5 to 7 posts per week: 3 Reels, 2 Carousels, and 2 Feed Posts scheduled around 12:30 PM and 7:30 PM Cairo time (EET).",
@@ -122,5 +169,14 @@
     "Do not invent room rates, discounts, or promotional pricing unless explicitly provided in the campaign brief.",
     "Do not claim third-party awards, certifications, or rankings.",
     "Do not fabricate unverified amenities such as helipads, indoor ski slopes, or Michelin-starred restaurants."
-  ]
+  ],
+  "posting_times": [
+    "12:30 EET",
+    "19:30 EET"
+  ],
+  "format_mix": {
+    "reel": 40,
+    "carousel": 30,
+    "feed_post": 30
+  }
 }

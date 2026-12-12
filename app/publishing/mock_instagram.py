@@ -1,51 +1,47 @@
-"""Mock Instagram publisher adapter with independent approval and idempotency checks.
+"""Dry-run Instagram publisher: same gates and request plan as the live adapter, nothing sent.
 
-Production Meta Graph API Migration Notes:
-1. Requires an Instagram Business Account linked to a Facebook Page and `instagram_content_publish` permission.
-2. Feed Posts / Reels use a 3-step container flow:
-   - `POST https://graph.facebook.com/v21.0/{ig-user-id}/media` (creates media container ID).
-   - `GET https://graph.facebook.com/v21.0/{creation-id}?fields=status_code` (poll until FINISHED).
-   - `POST https://graph.facebook.com/v21.0/{ig-user-id}/media_publish` (publishes container).
-3. Subject to Meta API rate limits (currently 50 API-published posts per 24-hour rolling window).
+It enforces, exactly like ``MetaGraphPublisher``:
+* human approval bound to the current content hash,
+* Instagram caption / hashtag hard limits,
+* the rolling 24-hour API publishing cap (50 posts per account per Meta's current docs; the live
+  adapter reads the real value from ``GET /{ig-user-id}/content_publishing_limit``),
+and records the exact Graph API request sequence it *would* have sent.
 """
 
 from __future__ import annotations
 
 from uuid import uuid4
 
-from app.core.hashing import compute_content_hash
 from app.publishing.base import PublisherAdapter
+from app.publishing.graph_plan import approval_block_reason, build_request_plan, caption_problems
 from app.schemas.content import ContentStatus
-from app.schemas.operations import ApprovalStatus, PublishingResult, PublishingStatus
+from app.schemas.operations import PublishingResult, PublishingStatus
 from app.storage.repository import MarketingRepository
 
 
 class MockInstagramPublisher(PublisherAdapter):
-    """Simulates Instagram publishing while enforcing approval and idempotency."""
+    """Simulates Instagram publishing while enforcing approval, limits and idempotency."""
 
     def __init__(
         self,
         repository: MarketingRepository,
         simulate_failure: bool = False,
+        graph_version: str = "v21.0",
+        ig_user_id: str = "",
+        image_url: str = "",
+        video_url: str = "",
+        daily_limit: int = 50,
     ) -> None:
-        """Initialize mock publisher.
-
-        Args:
-            repository: MarketingRepository used to verify approval and persist state.
-            simulate_failure: If True, simulates a Graph API publishing error.
-        """
         self._repo = repository
         self._simulate_failure = simulate_failure
+        self._graph_version = graph_version
+        self._ig_user_id = ig_user_id
+        self._image_url = image_url
+        self._video_url = video_url
+        self._daily_limit = daily_limit
 
     def publish(self, content_id: str) -> PublishingResult:
-        """Attempt to mock-publish a content item after verifying human approval.
-
-        Args:
-            content_id: Target ContentItem ID.
-
-        Returns:
-            Persisted PublishingResult.
-        """
+        """Dry-run publish a content item after verifying every gate."""
         item = self._repo.get_content_item(content_id)
         if item is None:
             return PublishingResult(
@@ -55,34 +51,32 @@ class MockInstagramPublisher(PublisherAdapter):
                 error_message=f"ContentItem '{content_id}' not found.",
             )
 
-        # Prevent duplicate mock publications on repeated requests
         existing = self._repo.get_latest_publishing_result(content_id)
         if existing is not None and existing.status == PublishingStatus.PUBLISHED:
             return existing
 
-        # Independent approval verification — never trust caller state alone
-        latest_approval = self._repo.get_latest_approval(content_id)
-        if latest_approval is None or latest_approval.status != ApprovalStatus.APPROVED:
-            blocked = PublishingResult(
-                content_id=content_id,
-                status=PublishingStatus.BLOCKED,
-                is_mock=True,
-                error_message="Publishing blocked: explicit human approval is required.",
-            )
-            self._repo.save_publishing_result(blocked)
-            return blocked
+        plan = build_request_plan(item, self._ig_user_id, self._graph_version, self._image_url, self._video_url)
 
-        # Approval is bound to exact content hash; reject if item changed after approval
-        current_hash = compute_content_hash(item)
-        if latest_approval.content_hash and latest_approval.content_hash != current_hash:
-            blocked = PublishingResult(
+        def _blocked(reason: str) -> PublishingResult:
+            res = PublishingResult(
                 content_id=content_id,
                 status=PublishingStatus.BLOCKED,
                 is_mock=True,
-                error_message="Publishing blocked: content changed after approval (hash mismatch). Re-approve required.",
+                error_message=reason,
+                request_plan=plan,
             )
-            self._repo.save_publishing_result(blocked)
-            return blocked
+            self._repo.save_publishing_result(res)
+            return res
+
+        reason = approval_block_reason(self._repo, item)
+        if reason:
+            return _blocked(reason)
+        limits = caption_problems(item)
+        if limits:
+            return _blocked("Publishing blocked: " + " ".join(limits))
+        used = self._repo.count_published_last_24h()
+        if self._daily_limit > 0 and used >= self._daily_limit:
+            return _blocked(f"Publishing blocked: 24h API publishing cap reached ({used}/{self._daily_limit}).")
 
         if self._simulate_failure:
             failed = PublishingResult(
@@ -90,16 +84,17 @@ class MockInstagramPublisher(PublisherAdapter):
                 status=PublishingStatus.FAILED,
                 is_mock=True,
                 error_message="Simulated Meta Graph API transient error (503).",
+                request_plan=plan,
             )
             self._repo.save_publishing_result(failed)
             return failed
 
-        media_id = f"ig_mock_{uuid4().hex[:10]}"
         published = PublishingResult(
             content_id=content_id,
             status=PublishingStatus.PUBLISHED,
-            media_id=media_id,
+            media_id=f"ig_dryrun_{uuid4().hex[:10]}",
             is_mock=True,
+            request_plan=plan,
         )
         self._repo.save_publishing_result(published)
         self._repo.update_content_status(content_id, ContentStatus.PUBLISHED)

@@ -1,0 +1,87 @@
+{
+  "run_timestamp_utc": "20261212T073749Z",
+  "llm_mode": "offline_demo",
+  "generator_model": "gemini-3.5-flash-lite",
+  "judge_models_used": [],
+  "assets": 14,
+  "brand_consistency": null,
+  "arabic_quality": null,
+  "arabic_fluency": null,
+  "arabic_naturalness": null,
+  "overall_judge_score": null,
+  "self_judge_bias": null,
+  "human_arabic_agreement": null,
+  "first_pass_valid_pct": 100.0,
+  "revision_rate_pct": 0.0,
+  "escalated_to_human_pct": 0.0,
+  "blocked_at_approval": 0,
+  "failed_slots": 0,
+  "content_loop": {
+    "baseline_save_rate_pct": 1.92,
+    "optimized_save_rate_pct": 2.0,
+    "save_rate_uplift_pct": 4.17,
+    "baseline_engagement_rate_pct": 6.25,
+    "optimized_engagement_rate_pct": 6.69,
+    "engagement_rate_uplift_pct": 7.04,
+    "measured_items": [
+      7,
+      7
+    ],
+    "baseline_format_mix": {
+      "reel": 40.0,
+      "carousel": 30.0,
+      "feed_post": 30.0
+    },
+    "optimized_format_mix": {
+      "reel": 41.0,
+      "carousel": 31.0,
+      "feed_post": 28.0
+    },
+    "optimized_pillar_mix": {
+      "Red Sea & Reef Discovery": 29.0,
+      "Relaxed-Luxury Stays & Spa": 31.0,
+      "Golden Hour & Dining": 20.0,
+      "Local Hurghada & Guest Moments": 20.0
+    },
+    "optimized_posting_times": {
+      "feed_post": "12:30 EET"
+    }
+  },
+  "policy_simulation": {
+    "fixed_brand_mix": {
+      "mean_uplift_pct": 0.88,
+      "ci95_half_width_pct": 1.79,
+      "runs": 100
+    },
+    "rule_based_optimizer": {
+      "mean_uplift_pct": 13.15,
+      "ci95_half_width_pct": 3.13,
+      "runs": 100
+    },
+    "thompson_bandit": {
+      "mean_uplift_pct": 27.69,
+      "ci95_half_width_pct": 4.03,
+      "runs": 100
+    },
+    "oracle": {
+      "mean_uplift_pct": 71.88,
+      "ci95_half_width_pct": 5.05,
+      "runs": 100
+    }
+  },
+  "tokens_total": 0,
+  "tokens_per_asset": 0.0,
+  "cost_usd_payg_total": 0.0,
+  "cost_usd_payg_per_asset": 0.0,
+  "price_basis_usd_per_m": [
+    0.1,
+    0.4
+  ],
+  "generation_latency_ms_p50": 0.1,
+  "generation_latency_ms_p95": 0.1,
+  "wall_clock_s_per_asset_incl_judge_and_pacing": 0.0,
+  "autonomy_unattended_pct": 81.6,
+  "automated_actions": 62,
+  "human_decisions": 14,
+  "benchmark_wall_clock_s": 6.8
+}

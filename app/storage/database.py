@@ -181,3 +181,4 @@ def init_database(db_path: Path) -> None:
         _ensure_column(conn, "content_items", "planned_date", "TEXT")
         _ensure_column(conn, "content_items", "scheduled_at", "TEXT")
         _ensure_column(conn, "approval_events", "content_hash", "TEXT NOT NULL DEFAULT ''")
+        _ensure_column(conn, "publishing_events", "request_plan_json", "TEXT NOT NULL DEFAULT '[]'")

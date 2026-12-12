@@ -3,10 +3,11 @@
 {% block title %}Review Day {{ item.day_number }} — Insta Bay{% endblock %}
 {% block content %}
 <div class="row" style="justify-content: space-between;">
-    <a href="/campaigns/{{ item.campaign_id }}/review">&larr; Back to review queue</a>
+    <a href="/campaigns/{{ item.campaign_id }}/review">&larr; Review queue</a>
     <div class="row">
-        {% if prev_id %}<a href="/content/{{ prev_id }}">&larr; Previous item</a>{% endif %}
-        {% if next_id %}<a href="/content/{{ next_id }}">Next item &rarr;</a>{% endif %}
+        {% if prev_id %}<a class="btn" href="/content/{{ prev_id }}">&larr; Previous</a>{% endif %}
+        <span class="muted">Item {{ position }} of {{ total_items }}</span>
+        {% if next_id %}<a class="btn" href="/content/{{ next_id }}">Next &rarr;</a>{% endif %}
     </div>
 </div>
 
@@ -41,6 +42,7 @@
     {% else %}
         {% set eval_tone = "ok" if evaluation.scores.average_score >= evaluation.pass_threshold else "warn" %}
         {{ stat(evaluation.scores.average_score ~ " / 5", "Judge score (min " ~ evaluation.pass_threshold ~ ")", eval_tone) }}
+        {{ stat(evaluation.scores.arabic_quality ~ " / 5", "Arabic quality", "ok" if evaluation.scores.arabic_quality >= evaluation.pass_threshold else "warn") }}
     {% endif %}
 
     {% if approval_voided %}
@@ -155,7 +157,7 @@
     {% if item.llm_mode == "offline_demo" or evaluation is none %}
         <p class="muted">Offline demo, not evaluated. Run in Live LLM mode to score this item against the 1–5 rubric.</p>
     {% else %}
-        <p class="muted">Judge model: {{ judge_model }} | Average: {{ evaluation.scores.average_score }} / 5.0 (min {{ evaluation.pass_threshold }}) | Recommendation: {{ evaluation.recommendation.value }}</p>
+        <p class="muted">Judge model: <code>{{ judge_model }}</code>{% if judge_model != item.generation_model %} (independent of generator <code>{{ item.generation_model }}</code>){% endif %} | Average: {{ evaluation.scores.average_score }} / 5.0 (min {{ evaluation.pass_threshold }}) | Recommendation: {{ evaluation.recommendation.value }}</p>
         <div class="table-wrap">
             <table>
                 <thead><tr><th>Dimension</th><th>Score</th><th>Explanation</th></tr></thead>
@@ -170,6 +172,23 @@
                 </tbody>
             </table>
         </div>
+        {% if evaluation.detected_problems or evaluation.suggested_improvements %}
+        <div class="two-col" style="margin-top: 12px;">
+            {% if evaluation.detected_problems %}
+            <div>
+                <strong>Problems the judge found</strong>
+                <ul style="margin: 4px 0 0 18px;">{% for p in evaluation.detected_problems %}<li>{{ p }}</li>{% endfor %}</ul>
+            </div>
+            {% endif %}
+            {% if evaluation.suggested_improvements %}
+            <div>
+                <strong>Suggested improvements</strong>
+                <ul style="margin: 4px 0 0 18px;">{% for p in evaluation.suggested_improvements %}<li>{{ p }}</li>{% endfor %}</ul>
+                <p class="muted">Tip: paste one into "Request revision" below to regenerate with it.</p>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
     {% endif %}
 </div>
 
@@ -264,12 +283,25 @@
 </div>
 
 <form method="post" action="/content/{{ item.content_id }}/approve" class="action-bar">
-    <label for="approve_feedback" class="sr-only">Approval note</label>
-    <input type="text" id="approve_feedback" name="feedback" placeholder="Optional approval note..." style="max-width: 280px;">
-    <button type="submit" class="btn-primary">Approve</button>
-    {% if next_id %}
-    <button type="submit" name="next_id" value="{{ next_id }}">Approve and go to next</button>
+    {% if status_label.startswith("Published") %}
+        <span class="badge badge-info">Published</span>
+        <span class="muted">{{ publishing.media_id if publishing else "" }}</span>
+        <a class="btn" href="/campaigns/{{ item.campaign_id }}/results" style="margin-left:auto;">View results</a>
+    {% elif not validation.is_valid %}
+        <span class="error-text">Approval disabled: fix the {{ validation.errors|length }} blocking check(s) by editing or regenerating.</span>
+        <a href="#other-actions" class="btn" style="margin-left: auto;">Fix it</a>
+    {% elif status_label == "Approved" and not approval_voided %}
+        <span class="badge badge-ok">Approved</span>
+        {% if next_pending_id %}<a class="btn" href="/content/{{ next_pending_id }}">Next item to review &rarr;</a>{% endif %}
+        <a class="btn btn-primary" href="/campaigns/{{ item.campaign_id }}/publish" style="margin-left: auto;">Go to publish &rarr;</a>
+    {% else %}
+        <label for="approve_feedback" class="sr-only">Approval note</label>
+        <input type="text" id="approve_feedback" name="feedback" placeholder="Optional approval note..." style="max-width: 280px;">
+        <button type="submit" class="btn-primary">Approve</button>
+        {% if next_pending_id %}
+        <button type="submit" name="next_id" value="{{ next_pending_id }}">Approve &amp; next to review &rarr;</button>
+        {% endif %}
+        <a href="#other-actions" class="muted" style="margin-left: auto;">Revise / reject / edit</a>
     {% endif %}
-    <a href="#other-actions" class="muted" style="margin-left: auto;">More actions</a>
 </form>
 {% endblock %}
