@@ -1,45 +1,49 @@
 {% extends "base.html" %}
+{% from "_macros.html" import badge, empty_state with context %}
 {% block title %}Campaigns — Insta Bay{% endblock %}
 {% block content %}
-<h1>Campaigns</h1>
-<p><a class="btn btn-primary" href="/campaigns/new">New campaign</a></p>
+<div class="row" style="justify-content: space-between;">
+    <h1 style="margin: 0;">Campaigns</h1>
+    <a class="btn btn-primary" href="/campaigns/new">New campaign</a>
+</div>
 
 {% if rows %}
-<table>
-    <thead>
-        <tr>
-            <th>Name</th>
-            <th>Objective</th>
-            <th>Status</th>
-            <th>Created (UTC)</th>
-            <th>Items</th>
-            <th>Approved</th>
-            <th>Published</th>
-            <th>Avg score</th>
-            <th>Links</th>
-        </tr>
-    </thead>
-    <tbody>
-    {% for r in rows %}
-        <tr>
-            <td><a href="/campaigns/{{ r.campaign.campaign_id }}">{{ r.campaign.name }}</a></td>
-            <td>{{ r.campaign.objective }}</td>
-            <td>{{ r.campaign.status.value }}</td>
-            <td>{{ r.campaign.created_at.isoformat()[:19] }}</td>
-            <td>{{ r.items_count }}</td>
-            <td>{{ r.approved_count }}</td>
-            <td>{{ r.published_count }}</td>
-            <td>{{ r.avg_score if r.avg_score is not none else "Not evaluated" }}</td>
-            <td>
-                <a href="/campaigns/{{ r.campaign.campaign_id }}/review">Review</a> |
-                <a href="/campaigns/{{ r.campaign.campaign_id }}/publish">Publish</a> |
-                <a href="/campaigns/{{ r.campaign.campaign_id }}/results">Results</a>
-            </td>
-        </tr>
-    {% endfor %}
-    </tbody>
-</table>
+<div class="table-wrap" style="margin-top: 16px;">
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Objective</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Approved</th>
+                <th>Published</th>
+                <th>Avg score</th>
+                <th>Open</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for r in rows %}
+            <tr>
+                <td><a href="/campaigns/{{ r.campaign.campaign_id }}"><strong>{{ r.campaign.name }}</strong></a></td>
+                <td title="{{ r.campaign.objective }}">{{ r.campaign.objective[:60] }}{% if r.campaign.objective|length > 60 %}...{% endif %}</td>
+                <td>{{ badge(r.campaign.status.value.capitalize()) }}</td>
+                <td>{{ r.campaign.created_at.isoformat()[:10] }}</td>
+                <td>{{ r.approved_count }} / {{ r.items_count }}</td>
+                <td>{{ r.published_count }}</td>
+                <td>
+                    {% if r.avg_score is not none %}{{ r.avg_score }}
+                    {% else %}<span class="badge badge-muted" title="Offline demo, not evaluated">n/a</span>{% endif %}
+                </td>
+                <td><a href="/campaigns/{{ r.campaign.campaign_id }}">Open</a></td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
 {% else %}
-<p class="muted">No campaigns yet. Click "New campaign" to start.</p>
+<div style="margin-top: 16px;">
+    {{ empty_state("No campaigns yet.", "New campaign", "/campaigns/new") }}
+</div>
 {% endif %}
 {% endblock %}

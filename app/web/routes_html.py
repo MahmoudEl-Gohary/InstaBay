@@ -344,6 +344,17 @@ def campaign_overview(request: Request, campaign_id: str) -> HTMLResponse:
                 published_count += 1
         calendar_rows.append({"slot": slot, "item": item, "status_label": label, "avg_score": avg_score})
 
+    pending_count = sum(1 for row in calendar_rows if row["status_label"] in ("Ready for review", "Validation failed"))
+    if pending_count > 0:
+        next_label = f"Review {pending_count} items"
+        next_url = f"/campaigns/{campaign_id}/review"
+    elif approved_count > published_count:
+        next_label = f"Publish {approved_count - published_count} approved"
+        next_url = f"/campaigns/{campaign_id}/publish"
+    else:
+        next_label = "View results"
+        next_url = f"/campaigns/{campaign_id}/results"
+
     jobs = svc.repo.list_jobs(campaign_id=campaign_id, limit=1)
     ctx = _base_ctx(request, current_step=2)
     ctx.update(
@@ -353,6 +364,8 @@ def campaign_overview(request: Request, campaign_id: str) -> HTMLResponse:
             "calendar_rows": calendar_rows,
             "approved_count": approved_count,
             "published_count": published_count,
+            "next_action_label": next_label,
+            "next_action_url": next_url,
             "latest_job": jobs[0] if jobs else None,
         }
     )

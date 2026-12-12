@@ -1,64 +1,79 @@
 {% extends "base.html" %}
+{% from "_macros.html" import badge, stat with context %}
 {% block title %}{{ campaign.name }} — Insta Bay{% endblock %}
 {% block content %}
-<h1>Campaign: {{ campaign.name }}</h1>
-<p class="muted">ID: <code>{{ campaign.campaign_id }}</code> | Objective: {{ campaign.objective }} | Target: {{ campaign.target_audience }} | Status: {{ campaign.status.value }}</p>
+<div class="row">
+    <h1 style="margin: 0;">{{ campaign.name }}</h1>
+    {{ badge(campaign.status.value.capitalize()) }}
+</div>
+<p class="muted">{{ campaign.objective }} | Audience: {{ campaign.target_audience }}</p>
 
 {% if campaign.optimization_context %}
-<div class="notice">
+<div class="callout">
     <strong>Optimization insights applied:</strong>
-    <ul>{% for ins in campaign.optimization_context %}<li>{{ ins }}</li>{% endfor %}</ul>
+    <ul style="margin: 4px 0 0 18px;">
+        {% for ins in campaign.optimization_context %}<li>{{ ins }}</li>{% endfor %}
+    </ul>
 </div>
 {% endif %}
 
-<div class="section-box">
-    <strong>Progress:</strong> {{ items|length }} generated / {{ campaign.duration_days }} planned |
-    {{ approved_count }} approved | {{ published_count }} published
-    <br>
-    <a class="btn btn-primary" href="/campaigns/{{ campaign.campaign_id }}/review">Go to review queue</a>
-    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/publish">Publish</a>
-    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/results">Results</a>
-    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/improve">Improve</a>
-    {% if latest_job %}
-    <a class="btn" href="/jobs/{{ latest_job.job_id }}">Job status ({{ latest_job.status.value }})</a>
-    {% endif %}
+<div class="stat-grid">
+    {{ stat(items|length ~ " / " ~ campaign.duration_days, "Generated") }}
+    {{ stat(approved_count, "Approved", "ok") }}
+    {{ stat(published_count, "Published", "info") }}
+</div>
+
+<div class="card">
+    <progress class="progress" value="{{ approved_count }}" max="{{ campaign.duration_days if campaign.duration_days > 0 else 1 }}"></progress>
+    <div class="row" style="margin-top: 12px;">
+        <a class="btn btn-primary" href="{{ next_action_url }}">{{ next_action_label }}</a>
+        <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/review">Review queue</a>
+        <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/publish">Publish</a>
+        <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/results">Results</a>
+        <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/improve">Improve</a>
+        {% if latest_job %}
+        <a class="btn" href="/jobs/{{ latest_job.job_id }}">Job ({{ latest_job.status.value }})</a>
+        {% endif %}
+    </div>
 </div>
 
 <h2>Calendar</h2>
-<table>
-    <thead>
-        <tr>
-            <th>Day</th>
-            <th>Date</th>
-            <th>Pillar</th>
-            <th>Format</th>
-            <th>Audience</th>
-            <th>Post time</th>
-            <th>Status</th>
-            <th>Score</th>
-            <th>Action</th>
-        </tr>
-    </thead>
-    <tbody>
-    {% for row in calendar_rows %}
-        <tr>
-            <td>{{ row.slot.day_number }}</td>
-            <td>{{ row.slot.planned_date or "-" }}</td>
-            <td>{{ row.slot.pillar }}</td>
-            <td>{{ row.slot.content_format.value }}</td>
-            <td>{{ row.slot.target_audience }}</td>
-            <td>{{ row.slot.suggested_posting_time }}</td>
-            <td>{{ row.status_label }}</td>
-            <td>{{ row.avg_score if row.avg_score is not none else "Not evaluated" }}</td>
-            <td>
-                {% if row.item %}
-                <a href="/content/{{ row.item.content_id }}">Review</a>
-                {% else %}
-                <span class="muted">Pending</span>
-                {% endif %}
-            </td>
-        </tr>
-    {% endfor %}
-    </tbody>
-</table>
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>Day</th>
+                <th>Date</th>
+                <th>Pillar</th>
+                <th>Format</th>
+                <th>Time</th>
+                <th>Status</th>
+                <th>Score</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for row in calendar_rows %}
+            <tr>
+                <td>{{ row.slot.day_number }}</td>
+                <td>{{ row.slot.planned_date or "-" }}</td>
+                <td>{{ row.slot.pillar }}</td>
+                <td>{{ row.slot.content_format.value.replace("_", " ").title() }}</td>
+                <td>{{ row.slot.suggested_posting_time }}</td>
+                <td>{{ badge(row.status_label) }}</td>
+                <td>
+                    {% if row.avg_score is not none %}{{ row.avg_score }}
+                    {% else %}<span class="badge badge-muted" title="Offline demo, not evaluated">n/a</span>{% endif %}
+                </td>
+                <td>
+                    {% if row.item %}<a href="/content/{{ row.item.content_id }}">Open</a>
+                    {% else %}<span class="muted">Pending</span>{% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<p class="muted">Campaign ID: <code>{{ campaign.campaign_id }}</code></p>
 {% endblock %}
