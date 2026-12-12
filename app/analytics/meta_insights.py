@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import httpx
 
+from app.publishing.meta_graph import raise_for_graph_error
 from app.schemas.campaign import ContentFormat
 from app.schemas.operations import DataSourceType, EngagementMetrics
 
@@ -51,7 +52,7 @@ class MetaInsightsClient:
             url,
             params={"metric": metrics_param, "access_token": self._access_token},
         )
-        resp.raise_for_status()
+        raise_for_graph_error(resp)
 
         parsed: dict[str, float] = {}
         for item in resp.json().get("data", []):

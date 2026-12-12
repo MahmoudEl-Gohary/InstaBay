@@ -1,83 +1,67 @@
 {% extends "base.html" %}
 {% from "_macros.html" import badge, stat with context %}
+{% from "_icons.html" import icon, format_label %}
 {% block title %}{{ campaign.name }} — Insta Bay{% endblock %}
+{% block crumbs %}<a href="/campaigns">Campaigns</a> / <strong>{{ campaign.name }}</strong>{% endblock %}
 {% block content %}
-<div class="row">
-    <h1 style="margin: 0;">{{ campaign.name }}</h1>
-    {{ badge(campaign.status.value.capitalize()) }}
-</div>
-<p class="muted">{{ campaign.objective }} | Audience: {{ campaign.target_audience }}</p>
 
-{% if source_campaign %}
-<p class="muted">Optimized from <a href="/campaigns/{{ source_campaign.campaign_id }}">{{ source_campaign.name }}</a>
-{% if campaign.format_mix %} · format mix {% for k, v in campaign.format_mix.items() %}{{ k.replace("_"," ") }} {{ v|int }}{% if not loop.last %}/{% endif %}{% endfor %}{% endif %}</p>
-{% endif %}
-
-{% if campaign.optimization_context %}
-<div class="callout">
-    <strong>Optimization insights applied:</strong>
-    <ul style="margin: 4px 0 0 18px;">
-        {% for ins in campaign.optimization_context %}<li>{{ ins }}</li>{% endfor %}
-    </ul>
+<div class="card next-card">
+    <div>
+        <div class="eyebrow">Next step</div>
+        <p class="next-title">{{ next_action_label }}</p>
+        {% if latest_job %}<span class="muted">Generation: {{ latest_job.status.value }} ({{ latest_job.done }}/{{ latest_job.total }})</span>{% endif %}
+    </div>
+    <a class="btn btn-primary btn-lg" href="{{ next_action_url }}">{{ next_action_label }} {{ icon("arrow-right", 16, 2.2) }}</a>
 </div>
-{% endif %}
 
 <div class="stat-grid">
-    {{ stat(items|length ~ " / " ~ campaign.duration_days, "Generated") }}
+    {{ stat(items|length ~ " / " ~ campaign.duration_days, "Posts generated") }}
     {{ stat(approved_count, "Approved", "ok") }}
     {{ stat(published_count, "Published", "info") }}
     {{ stat(progress.measured, "Measured") }}
 </div>
 
-<div class="card">
-    <div class="row">
-        <strong>Next:</strong>
-        <a class="btn btn-primary" href="{{ next_action_url }}">{{ next_action_label }} &rarr;</a>
-        {% if latest_job %}<span class="muted">Generation job: {{ latest_job.status.value }} ({{ latest_job.done }}/{{ latest_job.total }})</span>{% endif %}
+<div class="card card-soft">
+    <dl class="kv">
+        <dt>Objective</dt><dd>{{ campaign.objective }}</dd>
+        <dt>Audience</dt><dd>{{ campaign.target_audience }}</dd>
+        <dt>Status</dt><dd>{{ badge(campaign.status.value.capitalize()) }}</dd>
+        {% if source_campaign %}
+        <dt>Optimized from</dt><dd><a href="/campaigns/{{ source_campaign.campaign_id }}">{{ source_campaign.name }}</a>
+            {% if campaign.format_mix %}<span class="muted"> · format mix {% for k, v in campaign.format_mix.items() %}{{ k.replace("_"," ") }} {{ v|int }}{% if not loop.last %}/{% endif %}{% endfor %}</span>{% endif %}</dd>
+        {% endif %}
+    </dl>
+    {% if campaign.optimization_context %}
+    <details class="plain" style="margin-top: 10px;">
+        <summary>{{ campaign.optimization_context|length }} optimization insight(s) applied</summary>
+        <ul style="margin: 0 0 0 18px;">{% for ins in campaign.optimization_context %}<li>{{ ins }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+</div>
+
+<div class="section-head">
+    <h2>{{ icon("calendar") }} Calendar</h2>
+    <span class="muted">Click a day to review it</span>
+</div>
+<div class="calendar">
+    {% for row in calendar_rows %}
+    {% if row.item %}<a class="day-card" href="/content/{{ row.item.content_id }}">{% else %}<div class="day-card is-empty">{% endif %}
+        <div class="day-top"><span class="day-num">Day {{ row.slot.day_number }}</span><span>{{ row.slot.planned_date or "" }}</span></div>
+        {{ format_label(row.slot.content_format.value) }}
+        <div class="day-pillar">{{ row.slot.pillar }}</div>
+        <div class="day-foot">
+            {{ badge(row.status_label) }}
+            <span class="muted nowrap" title="Judge average (1–5)">{% if row.avg_score is not none %}★ {{ row.avg_score }}{% else %}{{ icon("clock", 13) }} {{ row.slot.suggested_posting_time }}{% endif %}</span>
+        </div>
+    {% if row.item %}</a>{% else %}</div>{% endif %}
+    {% endfor %}
+</div>
+
+<details class="card" style="margin-top: var(--space-6);">
+    <summary>Campaign settings &amp; danger zone</summary>
+    <div class="row-between">
+        <p class="muted" style="margin:0;">Campaign ID: <code>{{ campaign.campaign_id }}</code> · {{ campaign.duration_days }} days</p>
+        <a class="btn btn-danger" href="/campaigns/{{ campaign.campaign_id }}/delete">{{ icon("trash", 15) }} Delete campaign…</a>
     </div>
-    <p class="muted" style="margin-top: 8px;">Use the step bar above to jump to any stage of this campaign.</p>
-</div>
-
-<h2>Calendar</h2>
-<div class="table-wrap">
-    <table>
-        <thead>
-            <tr>
-                <th>Day</th>
-                <th>Date</th>
-                <th>Pillar</th>
-                <th>Format</th>
-                <th>Time</th>
-                <th>Status</th>
-                <th>Score</th>
-                <th>Action</th>
-            </tr>
-        </thead>
-        <tbody>
-        {% for row in calendar_rows %}
-            <tr>
-                <td>{{ row.slot.day_number }}</td>
-                <td>{{ row.slot.planned_date or "-" }}</td>
-                <td>{{ row.slot.pillar }}</td>
-                <td>{{ row.slot.content_format.value.replace("_", " ").title() }}</td>
-                <td>{{ row.slot.suggested_posting_time }}</td>
-                <td>{{ badge(row.status_label) }}</td>
-                <td>
-                    {% if row.avg_score is not none %}{{ row.avg_score }}
-                    {% else %}<span class="badge badge-muted" title="Offline demo, not evaluated">n/a</span>{% endif %}
-                </td>
-                <td>
-                    {% if row.item %}<a href="/content/{{ row.item.content_id }}">Open</a>
-                    {% else %}<span class="muted">Pending</span>{% endif %}
-                </td>
-            </tr>
-        {% endfor %}
-        </tbody>
-    </table>
-</div>
-
-<div class="row" style="justify-content: space-between; margin-top: 24px;">
-    <p class="muted">Campaign ID: <code>{{ campaign.campaign_id }}</code></p>
-    <a class="btn btn-danger" href="/campaigns/{{ campaign.campaign_id }}/delete">Delete campaign…</a>
-</div>
+</details>
 {% endblock %}

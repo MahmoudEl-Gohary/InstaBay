@@ -1,9 +1,14 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Error {{ status_code }} — Insta Bay{% endblock %}
 {% block content %}
-<div class="card">
-    <h1 style="margin-top: 0;">Error {{ status_code }}</h1>
+<div class="card empty">
+    <div class="empty-icon" style="background: var(--bad-tint); color: var(--bad);">{{ icon("alert", 24) }}</div>
+    <h1>Error {{ status_code }}</h1>
     <p class="error-text">{{ message }}</p>
-    <a class="btn btn-primary" href="/">Back to home</a>
+    <div class="row" style="justify-content: center;">
+        <a class="btn btn-primary" href="/">Back to overview</a>
+        <a class="btn" href="/campaigns">All campaigns</a>
+    </div>
 </div>
 {% endblock %}

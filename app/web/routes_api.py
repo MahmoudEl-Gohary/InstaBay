@@ -16,7 +16,8 @@ from app.schemas.operations import (
     OptimizationRecommendation,
     PublishingResult,
 )
-from app.services.marketing_service import ApprovalBlockedError, MarketingService
+from app.schemas.media import MediaAsset, MediaKind
+from app.services.marketing_service import METRIC_SOURCES, ApprovalBlockedError, MarketingService, MediaError
 
 
 router = APIRouter(prefix="/api", tags=["api"])
@@ -259,15 +260,70 @@ def publish_all_approved(campaign_id: str, request: Request) -> list[PublishingR
 
 
 @router.post("/campaigns/{campaign_id}/metrics/ingest")
-def ingest_metrics(campaign_id: str, request: Request) -> dict[str, Any]:
-    """Ingest metrics for published items (Instagram Insights when live, simulator for dry runs)."""
+def ingest_metrics(campaign_id: str, request: Request, source: str = "auto") -> dict[str, Any]:
+    """Ingest metrics for published items.
+
+    ``source``: ``live`` (Instagram Insights for live posts), ``synthetic`` (simulator for every
+    published post) or ``auto`` (live where possible, simulator for the rest).
+    """
+    if source not in METRIC_SOURCES:
+        raise HTTPException(status_code=422, detail=f"source must be one of {', '.join(METRIC_SOURCES)}")
     svc = _service(request)
-    metrics = svc.ingest_metrics(campaign_id, actor="api")
+    report = svc.ingest_metrics_report(campaign_id, actor="api", source=source)
     return {
-        "count": len(metrics),
-        "real": sum(1 for m in metrics if m.data_source.value == "real"),
-        "synthetic": sum(1 for m in metrics if m.data_source.value == "synthetic"),
+        "source": source,
+        "count": len(report.metrics),
+        "real": report.real_count,
+        "synthetic": report.synthetic_count,
+        "skipped_not_live": report.skipped_not_live,
+        "failed": [{"content_id": cid, "error": err} for cid, err in report.failed],
+        "error": report.error,
     }
+
+
+class AddMediaRequest(BaseModel):
+    """Request body for POST /api/media (publicly hosted asset)."""
+
+    kind: MediaKind
+    url: str
+    label: str = ""
+    tags: list[str] = Field(default_factory=list)
+
+
+class SetMediaRequest(BaseModel):
+    """Request body for PUT /api/content/{content_id}/media: ordered pool asset ids."""
+
+    asset_ids: list[str]
+
+
+@router.get("/media", response_model=list[MediaAsset])
+def list_media(request: Request, kind: MediaKind | None = None) -> list[MediaAsset]:
+    """List the media pool, newest first."""
+    return _service(request).list_media(kind)
+
+
+@router.post("/media", response_model=MediaAsset)
+def add_media(body: AddMediaRequest, request: Request) -> MediaAsset:
+    """Add a publicly hosted image / video to the pool."""
+    try:
+        return _service(request).add_media_url(body.kind, body.url, label=body.label, tags=body.tags, actor="api")
+    except MediaError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/content/{content_id}/media", response_model=list[MediaAsset])
+def get_content_media(content_id: str, request: Request) -> list[MediaAsset]:
+    """Return a post's selected media in publishing order."""
+    return _service(request).repo.get_content_media(content_id)
+
+
+@router.put("/content/{content_id}/media", response_model=list[MediaAsset])
+def set_content_media(content_id: str, body: SetMediaRequest, request: Request) -> list[MediaAsset]:
+    """Choose which pool assets a post publishes with (order = carousel order)."""
+    try:
+        return _service(request).set_content_media(content_id, body.asset_ids, actor="api")
+    except MediaError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.get("/campaigns/{campaign_id}/results", response_model=AnalyticsSummary)

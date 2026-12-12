@@ -1,44 +1,47 @@
 {% extends "base.html" %}
 {% from "_macros.html" import badge, empty_state with context %}
+{% from "_icons.html" import icon, format_label %}
 {% block title %}Review queue — {{ campaign.name }}{% endblock %}
+{% block crumbs %}<a href="/campaigns">Campaigns</a> / <a href="/campaigns/{{ campaign.campaign_id }}">{{ campaign.name }}</a> / <strong>Review</strong>{% endblock %}
 {% block content %}
-<h1>Review queue: {{ campaign.name }}</h1>
-<p class="muted">Open an item to read it in full, or tick several and approve together. Items that fail blocking checks cannot be approved until fixed or regenerated.</p>
-
-<form method="get" action="/campaigns/{{ campaign.campaign_id }}/review" class="card">
-    <div class="row">
-        <label class="sr-only" for="f_status">Status</label>
-        <select id="f_status" name="status" style="width:auto;">
-            <option value="">All statuses</option>
-            <option value="Ready for review" {% if filters.status == "Ready for review" %}selected{% endif %}>Ready for review</option>
-            <option value="Validation failed" {% if filters.status == "Validation failed" %}selected{% endif %}>Validation failed</option>
-            <option value="Approved" {% if filters.status == "Approved" %}selected{% endif %}>Approved</option>
-            <option value="Rejected" {% if filters.status == "Rejected" %}selected{% endif %}>Rejected</option>
-            <option value="Published (dry run)" {% if filters.status == "Published (dry run)" %}selected{% endif %}>Published (dry run)</option>
-        </select>
-
-        <label class="sr-only" for="f_format">Format</label>
-        <select id="f_format" name="content_format" style="width:auto;">
-            <option value="">All formats</option>
-            <option value="reel" {% if filters.content_format == "reel" %}selected{% endif %}>Reel</option>
-            <option value="carousel" {% if filters.content_format == "carousel" %}selected{% endif %}>Carousel</option>
-            <option value="feed_post" {% if filters.content_format == "feed_post" %}selected{% endif %}>Feed post</option>
-        </select>
-
-        <label class="sr-only" for="f_pillar">Pillar</label>
-        <select id="f_pillar" name="pillar" style="width:auto;">
-            <option value="">All pillars</option>
-            {% for p in brand.pillar_names %}
-            <option value="{{ p }}" {% if filters.pillar == p %}selected{% endif %}>{{ p }}</option>
-            {% endfor %}
-        </select>
-
-        <label style="font-weight:400;"><input type="checkbox" name="validation_failed" value="1" {% if filters.validation_failed %}checked{% endif %}> Validation failed</label>
-        <label style="font-weight:400;"><input type="checkbox" name="score_below_threshold" value="1" {% if filters.score_below_threshold %}checked{% endif %}> Below threshold</label>
-
-        <button type="submit" class="btn-primary">Filter</button>
-        <a href="/campaigns/{{ campaign.campaign_id }}/review" class="muted">Clear</a>
+{% set approvable = rows | selectattr("validation.is_valid") | selectattr("status_label", "in", ["Ready for review", "Revision requested", "Rejected"]) | list %}
+<div class="page-head">
+    <div>
+        <h1>Review queue</h1>
+        <p>Open a post to read it in full, or tick several and approve together. Posts failing a blocking check can't be approved until fixed.</p>
     </div>
+    <div class="page-head-actions">
+        <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/publish">Next: Publish {{ icon("arrow-right", 15) }}</a>
+    </div>
+</div>
+
+<form method="get" action="/campaigns/{{ campaign.campaign_id }}/review" class="filter-bar" aria-label="Filters">
+    <label class="sr-only" for="f_status">Status</label>
+    <select id="f_status" name="status">
+        <option value="">All statuses</option>
+        {% for st in ["Ready for review", "Validation failed", "Approved", "Rejected", "Published (dry run)"] %}
+        <option value="{{ st }}" {% if filters.status == st %}selected{% endif %}>{{ st }}</option>
+        {% endfor %}
+    </select>
+    <label class="sr-only" for="f_format">Format</label>
+    <select id="f_format" name="content_format">
+        <option value="">All formats</option>
+        <option value="reel" {% if filters.content_format == "reel" %}selected{% endif %}>Reel</option>
+        <option value="carousel" {% if filters.content_format == "carousel" %}selected{% endif %}>Carousel</option>
+        <option value="feed_post" {% if filters.content_format == "feed_post" %}selected{% endif %}>Feed post</option>
+    </select>
+    <label class="sr-only" for="f_pillar">Pillar</label>
+    <select id="f_pillar" name="pillar">
+        <option value="">All pillars</option>
+        {% for p in brand.pillar_names %}
+        <option value="{{ p }}" {% if filters.pillar == p %}selected{% endif %}>{{ p }}</option>
+        {% endfor %}
+    </select>
+    <label class="check"><input type="checkbox" name="validation_failed" value="1" {% if filters.validation_failed %}checked{% endif %}> Failed checks</label>
+    <label class="check"><input type="checkbox" name="score_below_threshold" value="1" {% if filters.score_below_threshold %}checked{% endif %}> Below threshold</label>
+    <button type="submit" class="btn-small">Apply</button>
+    {% if filters.status or filters.content_format or filters.pillar or filters.validation_failed or filters.score_below_threshold %}<a href="/campaigns/{{ campaign.campaign_id }}/review" class="small">Clear filters</a>{% endif %}
+    <span class="muted ml-auto">{{ rows|length }} post(s)</span>
 </form>
 
 {% if rows %}
@@ -47,15 +50,13 @@
         <table>
             <thead>
                 <tr>
-                    <th><input type="checkbox" id="select-all-cb" aria-label="Select all" style="display:none;"></th>
+                    <th style="width: 36px;"><input type="checkbox" id="select-all-cb" aria-label="Select all" style="display:none;"></th>
                     <th>Day</th>
-                    <th>Preview</th>
-                    <th>Pillar</th>
-                    <th>Format</th>
+                    <th>Post</th>
                     <th>Status</th>
                     <th>Checks</th>
-                    <th>Score</th>
-                    <th>Open</th>
+                    <th>Judge</th>
+                    <th><span class="sr-only">Open</span></th>
                 </tr>
             </thead>
             <tbody>
@@ -66,33 +67,35 @@
                         <input type="checkbox" name="content_ids" value="{{ r.item.content_id }}" class="row-cb" aria-label="Select day {{ r.item.day_number }}">
                         {% endif %}
                     </td>
-                    <td>{{ r.item.day_number }}<div class="muted" style="font-size:12px;">{{ r.item.planned_date or "" }}</div></td>
-                    <td style="max-width: 280px;"><a href="/content/{{ r.item.content_id }}">{{ r.item.post.english_caption[:90] }}{% if r.item.post.english_caption|length > 90 %}&hellip;{% endif %}</a></td>
-                    <td>{{ r.item.pillar }}</td>
-                    <td>{{ r.item.content_format.value.replace("_", " ").title() }}</td>
+                    <td class="nowrap"><strong>Day {{ r.item.day_number }}</strong><div class="cell-sub">{{ r.item.planned_date or "" }}</div></td>
+                    <td style="max-width: 420px;">
+                        <a class="cell-title" href="/content/{{ r.item.content_id }}">{{ r.item.post.english_caption[:96] }}{% if r.item.post.english_caption|length > 96 %}&hellip;{% endif %}</a>
+                        <div class="row" style="margin-top: 4px; gap: 10px;">{{ format_label(r.item.content_format.value) }}<span class="cell-sub">{{ r.item.pillar }}</span></div>
+                    </td>
                     <td>
                         {{ badge(r.status_label) }}
-                        {% if r.item.status_reason %}<div class="muted" style="font-size:12px;">{{ r.item.status_reason }}</div>{% endif %}
+                        {% if r.item.status_reason %}<div class="cell-sub">{{ r.item.status_reason }}</div>{% endif %}
                     </td>
                     <td>
                         {% if r.validation.is_valid %}<span class="badge badge-ok">Pass</span>
                         {% else %}<span class="badge badge-bad">{{ r.validation.errors|length }} fail</span>{% endif %}
                     </td>
-                    <td>
+                    <td class="nowrap">
                         {% if r.avg_score is not none %}
-                            <span class="{{ 'ok-text' if r.avg_score >= pass_threshold else 'error-text' }}">{{ r.avg_score }}</span>
-                            <div class="muted" style="font-size:12px;">AR {{ r.evaluation.scores.arabic_quality }} · Brand {{ r.evaluation.scores.brand_consistency }}</div>
-                        {% else %}<span class="badge badge-muted" title="Offline demo, not evaluated">n/a</span>{% endif %}
+                            <strong class="{{ 'ok-text' if r.avg_score >= pass_threshold else 'error-text' }}">{{ r.avg_score }}</strong><span class="muted"> / 5</span>
+                            <div class="cell-sub">AR {{ r.evaluation.scores.arabic_quality }} · Brand {{ r.evaluation.scores.brand_consistency }}</div>
+                        {% else %}<span class="badge badge-muted no-dot" title="Offline demo, not evaluated">n/a</span>{% endif %}
                     </td>
-                    <td><a class="btn" href="/content/{{ r.item.content_id }}">Open</a></td>
+                    <td class="actions"><a class="btn btn-small" href="/content/{{ r.item.content_id }}">Open</a></td>
                 </tr>
             {% endfor %}
             </tbody>
         </table>
     </div>
-    <div class="row" style="margin-top: 12px;">
-        <button type="submit" class="btn-primary">Approve selected</button>
-        <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/publish">Next: Publish &rarr;</a>
+    <div class="action-bar">
+        <button type="submit" class="btn-primary" {% if not approvable %}disabled{% endif %}>{{ icon("check", 16, 2.2) }} Approve selected</button>
+        <span class="muted">{{ approvable|length }} post(s) can be approved here · approval is bound to the exact content</span>
+        <a class="btn ml-auto" href="/campaigns/{{ campaign.campaign_id }}/publish">Next: Publish {{ icon("arrow-right", 15) }}</a>
     </div>
 </form>
 <script>

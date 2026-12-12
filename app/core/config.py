@@ -44,9 +44,11 @@ class Settings:
     judge_rpm: float = 5.0
     price_input_per_m_usd: float = 0.10
     price_output_per_m_usd: float = 0.40
-    meta_image_url: str = ""
-    meta_video_url: str = ""
+    meta_image_url: str = ""  # legacy: imported once into the media pool, never used directly
+    meta_video_url: str = ""  # legacy: imported once into the media pool, never used directly
     ig_daily_publish_limit: int = 50
+    public_base_url: str = ""  # public address of this app, so Meta can fetch uploaded media files
+    media_dir: Path = PROJECT_ROOT / "data" / "media"
 
     def estimate_cost_usd(self, input_tokens: int, output_tokens: int) -> float:
         """Pay-as-you-go equivalent cost from configured per-million token prices."""
@@ -74,6 +76,11 @@ class Settings:
     def effective_judge_model(self) -> str:
         """Return judge model name, defaulting to gemini_model if unset."""
         return self.judge_model.strip() or self.gemini_model
+
+
+def _resolve(raw: str) -> Path:
+    path = Path(raw)
+    return path if path.is_absolute() else PROJECT_ROOT / path
 
 
 def load_settings(env_file: Path | None = None) -> Settings:
@@ -116,4 +123,6 @@ def load_settings(env_file: Path | None = None) -> Settings:
         meta_image_url=os.getenv("META_IMAGE_URL", "").strip(),
         meta_video_url=os.getenv("META_VIDEO_URL", "").strip(),
         ig_daily_publish_limit=int(os.getenv("IG_DAILY_PUBLISH_LIMIT", "50")),
+        public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/"),
+        media_dir=_resolve(os.getenv("MEDIA_DIR", "data/media")),
     )

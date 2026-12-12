@@ -1,24 +1,29 @@
 {% extends "base.html" %}
 {% from "_macros.html" import empty_state with context %}
 {% block title %}Activity log — Insta Bay{% endblock %}
+{% block crumbs %}<strong>Activity log</strong>{% endblock %}
 {% block content %}
-<h1>Activity log</h1>
-<p class="muted">Showing latest {{ events|length }} audit events from SQLite.</p>
+<div class="page-head">
+    <div>
+        <h1>Activity log</h1>
+        <p>Immutable audit trail of every automated step and human decision — latest {{ events|length }} events.</p>
+    </div>
+</div>
 {% if events %}
 <div class="table-wrap">
     <table>
-        <thead><tr><th>Time</th><th>Actor</th><th>Event</th><th>Entity</th><th>Raw</th></tr></thead>
+        <thead><tr><th>When</th><th>Who</th><th>What happened</th><th><span class="sr-only">Details</span></th></tr></thead>
         <tbody>
         {% for ev in events %}
             <tr>
-                <td title="{{ ev.ts }}">{{ ev.ts | time_ago }}</td>
-                <td>{{ ev.actor }}</td>
+                <td class="nowrap muted" title="{{ ev.ts }}">{{ ev.ts | time_ago }}</td>
+                <td>{% if ev.actor == "user" %}<span class="badge badge-info">user</span>{% else %}<span class="badge badge-muted">{{ ev.actor }}</span>{% endif %}</td>
                 <td>{{ ev | humanize_event }}</td>
-                <td>{{ ev.entity_type }}: <code>{{ ev.entity_id }}</code></td>
                 <td>
-                    <details style="margin:0; padding:4px 8px;">
-                        <summary>JSON</summary>
-                        <pre>{{ ev.detail_json }}</pre>
+                    <details class="plain">
+                        <summary class="small">JSON</summary>
+                        <pre>{{ ev.entity_type }}: {{ ev.entity_id }}
+{{ ev.detail_json }}</pre>
                     </details>
                 </td>
             </tr>
@@ -27,6 +32,6 @@
     </table>
 </div>
 {% else %}
-{{ empty_state("No events recorded yet.", "New campaign", "/campaigns/new") }}
+{{ empty_state("No events recorded yet.", "New campaign", "/campaigns/new", "activity") }}
 {% endif %}
 {% endblock %}

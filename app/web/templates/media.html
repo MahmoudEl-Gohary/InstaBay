@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Media library{% endblock %}
+{% block crumbs %}<strong>Media library</strong>{% endblock %}
+{% block content %}
+<div class="page-head">
+    <div>
+        <h1>Media library</h1>
+        <p>Images and videos you attach to posts before publishing. Feed posts take 1 image, Reels 1 video, Carousels 2–10 images.</p>
+    </div>
+    {% if next_url %}<div class="page-head-actions"><a class="btn" href="{{ next_url }}">{{ icon("arrow-left", 15) }} Back to choosing media</a></div>{% endif %}
+</div>
+
+{% if publishing_live and not public_base_url %}
+<div class="callout callout-warn">{{ icon("alert") }}
+    <div><strong>Uploads can't go live yet.</strong> Instagram downloads media from a public URL. Media added <em>by URL</em> works right away; uploaded files only work once <code>PUBLIC_BASE_URL</code> points at a public HTTPS address of this app (see <code>docs/GO_LIVE.md</code>).</div>
+</div>
+{% endif %}
+
+<details class="card" {% if not assets and not kind_filter %}open{% endif %}>
+    <summary>{{ icon("plus", 16, 2.2) }} Add media</summary>
+    <div class="grid-2">
+        <form method="post" action="/media/add-url">
+            <h3 style="margin-top:0;">{{ icon("link", 16) }} By public URL <span class="muted" style="font-weight:400;">(recommended)</span></h3>
+            <div class="field field-inline">
+                <label><input type="radio" name="kind" value="image" checked> Image (JPEG)</label>
+                <label><input type="radio" name="kind" value="video"> Video (MP4/MOV)</label>
+            </div>
+            <div class="field">
+                <label for="media-url">URL</label>
+                <input type="text" id="media-url" name="url" placeholder="https://cdn.example.com/hurghada-sunset.jpg" required>
+                <div class="help">Must be publicly reachable by Meta's servers (CDN, S3, Cloudinary…).</div>
+            </div>
+            <div class="grid-2">
+                <div class="field"><label for="url-label">Label</label><input type="text" id="url-label" name="label" placeholder="Sunset over the marina"></div>
+                <div class="field"><label for="url-tags">Tags</label><input type="text" id="url-tags" name="tags" placeholder="beach, sunset"></div>
+            </div>
+            <input type="hidden" name="next" value="{{ next_url or '/media' }}">
+            <button type="submit" class="btn-primary">Add to library</button>
+        </form>
+
+        <form method="post" action="/media/upload" enctype="multipart/form-data">
+            <h3 style="margin-top:0;">{{ icon("upload", 16) }} Upload files</h3>
+            <div class="field dropzone">
+                <label for="media-files">Files</label>
+                <input type="file" id="media-files" name="files" accept=".jpg,.jpeg,.mp4,.mov,image/jpeg,video/mp4,video/quicktime" multiple required>
+                <div class="help">JPEG images (max 8 MB) and MP4/MOV videos (max 300 MB).</div>
+            </div>
+            <div class="grid-2">
+                <div class="field"><label for="up-label">Label <span class="muted" style="font-weight:400;">(single file)</span></label><input type="text" id="up-label" name="label"></div>
+                <div class="field"><label for="up-tags">Tags</label><input type="text" id="up-tags" name="tags"></div>
+            </div>
+            <input type="hidden" name="next" value="{{ next_url or '/media' }}">
+            <button type="submit" class="btn-primary">Upload</button>
+        </form>
+    </div>
+    <p class="muted small" style="margin-bottom: 0;">PUBLIC_BASE_URL: {% if public_base_url %}<code>{{ public_base_url }}</code>{% else %}not set — only needed for uploaded files in live mode{% endif %}</p>
+</details>
+
+<div class="row-between" style="margin-top: var(--space-4);">
+    <nav class="segmented" aria-label="Filter by kind">
+        <a href="/media" {% if not kind_filter %}aria-current="true"{% endif %}>All ({{ image_count + video_count }})</a>
+        <a href="/media?kind=image" {% if kind_filter == 'image' %}aria-current="true"{% endif %}>Images ({{ image_count }})</a>
+        <a href="/media?kind=video" {% if kind_filter == 'video' %}aria-current="true"{% endif %}>Videos ({{ video_count }})</a>
+    </nav>
+</div>
+
+{% if not assets %}
+<div class="card empty">
+    <div class="empty-icon">{{ icon("media", 24) }}</div>
+    <p>{% if kind_filter %}No {{ kind_filter }}s in the library yet.{% else %}The library is empty. Add images and videos above, then choose them per post on the Publish page.{% endif %}</p>
+</div>
+{% else %}
+<div class="media-grid">
+    {% for a in assets %}
+    <div class="media-card">
+        <div class="media-thumb">
+            {% if a.kind.value == "video" %}
+            <video src="{{ a|media_preview }}" preload="metadata" muted controls></video>
+            {% else %}
+            <img src="{{ a|media_preview }}" alt="{{ a.label or 'Library image' }}" loading="lazy">
+            {% endif %}
+            <span class="media-kind">{{ icon("reel" if a.kind.value == "video" else "media", 12, 2) }} {{ a.kind.value }}</span>
+        </div>
+        <div class="media-meta">
+            <strong style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="{{ a.label or a.asset_id }}">{{ a.label or a.asset_id }}</strong>
+            <div class="row" style="gap: 4px;">
+                <span class="badge badge-muted no-dot">{{ "upload" if a.source.value == "upload" else "URL" }}</span>
+                {% if usage.get(a.asset_id) %}<span class="badge badge-ok">used by {{ usage[a.asset_id] }}</span>{% endif %}
+            </div>
+            {% if a.tags %}<div class="muted small">{{ a.tags|join(", ") }}</div>{% endif %}
+            {% if a.source.value == "url" %}<div class="media-url" title="{{ a.url }}">{{ a.url }}</div>{% else %}<div class="media-url" title="{{ a.filename }}">{{ a.filename }}</div>{% endif %}
+            <form method="post" action="/media/{{ a.asset_id }}/delete" class="inline-form"
+                  onsubmit="return confirm('Remove this {{ a.kind.value }} from the library?{% if usage.get(a.asset_id) %} It is selected by {{ usage[a.asset_id] }} post(s).{% endif %}');">
+                <input type="hidden" name="next" value="/media{% if kind_filter %}?kind={{ kind_filter }}{% endif %}">
+                <button type="submit" class="btn-danger btn-small">{{ icon("trash", 13) }} Delete</button>
+            </form>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

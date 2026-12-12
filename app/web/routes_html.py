@@ -10,15 +10,23 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from app.analytics.portfolio import build_portfolio
 from app.core.config import PROJECT_ROOT
 from app.core.llm_client import create_llm_client
+from app.media.pool import format_rule, format_rule_text, preview_url, public_url, selection_problems
+from app.schemas.media import MediaKind
 from app.schemas.operations import JobStatus, PublishingStatus
-from app.services.marketing_service import ApprovalBlockedError, MarketingService, display_status_for_item
+from app.services.marketing_service import (
+    METRIC_SOURCES,
+    ApprovalBlockedError,
+    MarketingService,
+    MediaError,
+    display_status_for_item,
+)
 from app.web import charts
 from app.web.ui_helpers import register_ui_helpers
 
@@ -26,6 +34,7 @@ from app.web.ui_helpers import register_ui_helpers
 _TEMPLATES_DIR = PROJECT_ROOT / "app" / "web" / "templates"
 templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 register_ui_helpers(templates)
+templates.env.filters["media_preview"] = preview_url
 router = APIRouter(tags=["html"])
 
 _ARABIC_RE = re.compile(r"[؀-ۿ]")
@@ -82,8 +91,13 @@ def _base_ctx(
     current_step: int,
     campaign_id: str | None = None,
     status_line: str = "",
+    scoped: bool | None = None,
 ) -> dict[str, Any]:
-    """Common template context. Step-bar links point at the campaign being viewed (or the latest)."""
+    """Common template context. Step-bar links point at the campaign being viewed (or the latest).
+
+    ``scoped`` (default: a campaign_id was given) renders the campaign header with stepper tabs;
+    otherwise the step bar is shown compactly in the sidebar as "where the latest campaign is".
+    """
     svc = _svc(request)
     campaigns = svc.repo.list_campaigns()
     ctx_campaign = None
@@ -111,8 +125,23 @@ def _base_ctx(
     else:
         urls = {1: "/brand", 2: "/campaigns/new"}
         done = {1: True}
-    for num, label in enumerate(["Brand", "Campaign", "Generate", "Review", "Publish", "Results", "Improve"], start=1):
-        steps.append({"num": num, "label": label, "url": urls.get(num), "done": bool(done.get(num)), "current": num == current_step})
+    counts: dict[int, tuple[str, str]] = {}
+    if progress is not None:
+        if progress["job_running"]:
+            counts[3] = ("running", "info")
+        if progress["pending"]:
+            counts[4] = (str(progress["pending"]), "warn")
+        if progress["approved"]:
+            counts[5] = (str(progress["approved"]), "warn")
+    next_num = next((n for n in range(2, 8) if not done.get(n)), 0)
+    for num, label in enumerate(["Brand", "Overview", "Generate", "Review", "Publish", "Results", "Improve"], start=1):
+        count, tone = counts.get(num, ("", ""))
+        steps.append({
+            "num": num, "label": label, "url": urls.get(num), "done": bool(done.get(num)),
+            "current": num == current_step, "next": num == next_num, "count": count, "count_tone": tone,
+        })
+    in_scope = (campaign_id is not None) if scoped is None else scoped
+    in_scope = bool(in_scope and ctx_campaign is not None and ctx_campaign.campaign_id == campaign_id)
 
     brand = svc.get_brand()
     return {
@@ -121,6 +150,7 @@ def _base_ctx(
         "steps": steps,
         "ctx_campaign": ctx_campaign,
         "ctx_progress": progress,
+        "campaign_scope": in_scope,
         "all_campaigns": campaigns[:15],
         "campaigns_count": len(campaigns),
         "brand_name": brand.brand_name,
@@ -185,6 +215,7 @@ def home(request: Request) -> HTMLResponse:
             next_label, next_url, step = "Open campaign", f"/campaigns/{cid}", 2
             next_reason = f"Continue working on '{latest.name}'."
 
+    pf = build_portfolio(svc)
     ctx = _base_ctx(request, current_step=0)
     ctx.update(
         {
@@ -193,7 +224,10 @@ def home(request: Request) -> HTMLResponse:
             "next_action_reason": next_reason,
             "next_action_step": step,
             "status_counts": counts,
-            "recent_events": svc.list_audit_events(limit=10),
+            "recent_events": svc.list_audit_events(limit=8),
+            "pf": pf,
+            "recent_cards": pf.cards[:6],
+            "latest_progress": _campaign_progress(svc, campaigns[0].campaign_id) if campaigns else None,
         }
     )
     return templates.TemplateResponse(request, "home.html", ctx)
@@ -442,7 +476,7 @@ def _new_campaign_ctx(
     rec: Any = None,
 ) -> dict[str, Any]:
     brand = svc.get_brand()
-    ctx = _base_ctx(request, current_step=2, campaign_id=form.get("previous_campaign_id") or None)
+    ctx = _base_ctx(request, current_step=2, campaign_id=form.get("previous_campaign_id") or None, scoped=False)
     ctx.update(
         {
             "brand": brand,
@@ -804,6 +838,7 @@ def review_item(request: Request, content_id: str) -> HTMLResponse:
     ar_tags = [t for t in item.post.hashtags if _ARABIC_RE.search(t)]
     en_tags = [t for t in item.post.hashtags if not _ARABIC_RE.search(t)]
     pub = svc.repo.get_latest_publishing_result(content_id)
+    media = svc.repo.get_content_media(content_id)
 
     ctx = _base_ctx(request, current_step=4, campaign_id=item.campaign_id)
     ctx.update(
@@ -822,6 +857,8 @@ def review_item(request: Request, content_id: str) -> HTMLResponse:
             "latest_approval": latest_approval,
             "approval_voided": approval_voided,
             "publishing": pub,
+            "media": media,
+            "media_rule": format_rule_text(item.content_format),
             "storyboard_sum_seconds": sb_sum,
             "arabic_hashtags": ar_tags,
             "english_hashtags": en_tags,
@@ -928,18 +965,37 @@ def publish_page(request: Request, campaign_id: str) -> HTMLResponse:
         return _not_found(request, 5, "Campaign not found.")
     rows = []
     ready_count = 0
+    needs_media = 0
     for item in sorted(svc.repo.list_content_for_campaign(campaign_id), key=lambda i: i.day_number):
         is_apr = svc.approval_manager.is_approved(item.content_id)
         pub = svc.repo.get_latest_publishing_result(item.content_id)
-        if is_apr and (pub is None or pub.status != PublishingStatus.PUBLISHED):
+        media = svc.repo.get_content_media(item.content_id)
+        media_problems = selection_problems(item.content_format, media)
+        unpublished = pub is None or pub.status != PublishingStatus.PUBLISHED
+        if unpublished and media_problems:
+            needs_media += 1
+        if is_apr and unpublished and not media_problems:
             ready_count += 1
-        rows.append({"item": item, "status_label": display_status_for_item(item), "is_approved": is_apr, "publishing": pub})
+        rows.append(
+            {
+                "item": item,
+                "status_label": display_status_for_item(item),
+                "is_approved": is_apr,
+                "publishing": pub,
+                "media": media,
+                "media_problems": media_problems,
+                "media_rule": format_rule_text(item.content_format),
+                "unpublished": unpublished,
+            }
+        )
     ctx = _base_ctx(request, current_step=5, campaign_id=campaign_id)
     ctx.update(
         {
             "campaign": campaign,
             "rows": rows,
             "ready_to_publish_count": ready_count,
+            "needs_media_count": needs_media,
+            "pool_size": len(svc.list_media()),
             "published_last_24h": svc.count_published_last_24h(),
             "daily_limit": svc.settings.ig_daily_publish_limit,
             "meta_enabled": svc.settings.is_live_meta_enabled,
@@ -963,6 +1019,8 @@ def action_publish_item(
     if svc.is_live_publishing and confirmed_live != "1":
         ctx = _base_ctx(request, current_step=5, campaign_id=item.campaign_id)
         ctx["item"] = item
+        ctx["media"] = svc.repo.get_content_media(content_id)
+        ctx["media_public_urls"] = [public_url(a, svc.settings.public_base_url) for a in ctx["media"]]
         return templates.TemplateResponse(request, "confirm_live_publish.html", ctx)
     res = svc.publish_item(content_id, actor="user")
     target = f"/campaigns/{item.campaign_id}/publish"
@@ -990,6 +1048,148 @@ def action_publish_all(request: Request, campaign_id: str, confirmed_live: str =
             error=f"{len(blocked)} item(s) not published: {blocked[0].error_message}",
         )
     return _redirect(f"/campaigns/{campaign_id}/results", ok=f"Published {ok_count} item(s). Next: load results.")
+
+
+# --------------------------------------------------------------------------- media pool
+
+
+def _safe_next(url: str, default: str) -> str:
+    """Only allow same-site relative redirect targets."""
+    return url if url.startswith("/") and not url.startswith("//") else default
+
+
+@router.get("/media", response_class=HTMLResponse)
+def media_pool_page(request: Request, kind: str = "") -> HTMLResponse:
+    """Image / video pool: add by public URL or upload, preview, delete."""
+    svc = _svc(request)
+    kind_filter = MediaKind(kind) if kind in ("image", "video") else None
+    assets = svc.list_media(kind_filter)
+    all_assets = svc.list_media() if kind_filter else assets
+    ctx = _base_ctx(request, current_step=0)
+    ctx.update(
+        {
+            "assets": assets,
+            "kind_filter": kind,
+            "usage": svc.repo.media_usage_counts(),
+            "image_count": sum(1 for a in all_assets if a.kind == MediaKind.IMAGE),
+            "video_count": sum(1 for a in all_assets if a.kind == MediaKind.VIDEO),
+            "public_base_url": svc.settings.public_base_url,
+            "publishing_live": svc.is_live_publishing,
+            "next_url": _safe_next(request.query_params.get("next", ""), ""),
+        }
+    )
+    return templates.TemplateResponse(request, "media.html", ctx)
+
+
+@router.post("/media/add-url")
+def media_add_url(
+    request: Request,
+    kind: str = Form(...),
+    url: str = Form(...),
+    label: str = Form(""),
+    tags: str = Form(""),
+    next: str = Form(""),
+) -> RedirectResponse:
+    """Add a publicly hosted image or video to the pool."""
+    back = _safe_next(next, "/media")
+    try:
+        if kind not in ("image", "video"):
+            raise MediaError("Choose image or video.")
+        asset = _svc(request).add_media_url(MediaKind(kind), url, label=label, tags=tags)
+    except MediaError as exc:
+        return _redirect(back, error=str(exc))
+    return _redirect(back, ok=f"Added {asset.kind.value} to the media pool.")
+
+
+@router.post("/media/upload")
+def media_upload(
+    request: Request,
+    files: list[UploadFile] = File(...),
+    label: str = Form(""),
+    tags: str = Form(""),
+    next: str = Form(""),
+) -> RedirectResponse:
+    """Upload one or more JPEG / MP4 / MOV files into the pool."""
+    back = _safe_next(next, "/media")
+    svc = _svc(request)
+    added, errors = 0, []
+    for f in files:
+        if not f.filename:
+            continue
+        try:
+            svc.add_media_upload(f.filename, f.file, label=label if len(files) == 1 else "", tags=tags)
+            added += 1
+        except MediaError as exc:
+            errors.append(f"{f.filename}: {exc}")
+    if not added and not errors:
+        return _redirect(back, error="Choose at least one file to upload.")
+    return _redirect(back, ok=f"Uploaded {added} file(s)." if added else "", error="; ".join(errors))
+
+
+@router.post("/media/{asset_id}/delete")
+def media_delete(request: Request, asset_id: str, next: str = Form("")) -> RedirectResponse:
+    """Delete an asset from the pool (unpublished posts using it lose that selection)."""
+    back = _safe_next(next, "/media")
+    try:
+        _svc(request).delete_media(asset_id)
+    except MediaError as exc:
+        return _redirect(back, error=str(exc))
+    return _redirect(back, ok="Media removed from the pool.")
+
+
+@router.get("/content/{content_id}/media", response_class=HTMLResponse)
+def choose_media_page(request: Request, content_id: str) -> HTMLResponse:
+    """Pick, for one post, which pool images / video it publishes with."""
+    svc = _svc(request)
+    item = svc.repo.get_content_item(content_id)
+    if item is None:
+        return _not_found(request, 5, f"Content '{content_id}' not found.")
+    kind, lo, hi = format_rule(item.content_format)
+    selected = svc.repo.get_content_media(content_id)
+    order = {a.asset_id: i + 1 for i, a in enumerate(selected)}
+    pub = svc.repo.get_latest_publishing_result(content_id)
+    ctx = _base_ctx(request, current_step=5, campaign_id=item.campaign_id)
+    ctx.update(
+        {
+            "item": item,
+            "assets": svc.list_media(kind),
+            "other_kind_count": len(svc.list_media(MediaKind.VIDEO if kind == MediaKind.IMAGE else MediaKind.IMAGE)),
+            "kind": kind.value,
+            "min_count": lo,
+            "max_count": hi,
+            "multi": hi > 1,
+            "rule_text": format_rule_text(item.content_format),
+            "selected": selected,
+            "order": order,
+            "problems": selection_problems(item.content_format, selected),
+            "locked": bool(pub and pub.status == PublishingStatus.PUBLISHED),
+            "next_url": _safe_next(request.query_params.get("next", ""), f"/campaigns/{item.campaign_id}/publish"),
+        }
+    )
+    return templates.TemplateResponse(request, "choose_media.html", ctx)
+
+
+@router.post("/content/{content_id}/media")
+async def choose_media_submit(request: Request, content_id: str) -> RedirectResponse:
+    """Save a post's ordered media selection (carousel order comes from the position fields)."""
+    svc = _svc(request)
+    form = await request.form()
+    item = svc.repo.get_content_item(content_id)
+    back_default = f"/campaigns/{item.campaign_id}/publish" if item else "/campaigns"
+    back = _safe_next(str(form.get("next", "")), back_default)
+    picked = [str(v) for v in form.getlist("asset_id")]
+
+    def _pos(aid: str, idx: int) -> tuple[int, int]:
+        raw = str(form.get(f"pos_{aid}", "")).strip()
+        return (int(raw) if raw.isdigit() else 10_000, idx)
+
+    ordered = [aid for aid, _ in sorted(((a, _pos(a, i)) for i, a in enumerate(picked)), key=lambda t: t[1])]
+    try:
+        chosen = svc.set_content_media(content_id, ordered)
+    except MediaError as exc:
+        return _redirect(f"/content/{content_id}/media?{urlencode({'next': back})}", error=str(exc))
+    day = item.day_number if item else "?"
+    return _redirect(back, ok=f"Day {day}: {len(chosen)} media item(s) selected.")
 
 
 # --------------------------------------------------------------------------- results & improve
@@ -1055,6 +1255,8 @@ def results_page(request: Request, campaign_id: str) -> HTMLResponse:
             "metrics": sorted(metrics, key=lambda m: m.content_id),
             "summary": summary,
             "published_count": len(published),
+            "live_published_count": sum(1 for _, p in published if not p.is_mock and p.media_id),
+            "meta_enabled": svc.settings.is_live_meta_enabled,
             "live_insights": svc.settings.is_live_meta_enabled and any(not p.is_mock for _, p in published),
         }
     )
@@ -1062,14 +1264,27 @@ def results_page(request: Request, campaign_id: str) -> HTMLResponse:
 
 
 @router.post("/campaigns/{campaign_id}/results/ingest")
-def action_ingest_metrics(request: Request, campaign_id: str) -> RedirectResponse:
-    """Ingest engagement metrics for published items."""
-    metrics = _svc(request).ingest_metrics(campaign_id, actor="user")
-    if not metrics:
-        return _redirect(f"/campaigns/{campaign_id}/results", error="Nothing to measure yet: publish approved items first.")
-    real = sum(1 for m in metrics if m.data_source.value == "real")
-    msg = f"Loaded metrics for {len(metrics)} published item(s)" + (f" ({real} from Instagram Insights)" if real else " (simulated audience)")
-    return _redirect(f"/campaigns/{campaign_id}/results", ok=msg)
+def action_ingest_metrics(request: Request, campaign_id: str, source: str = Form("auto")) -> RedirectResponse:
+    """Load engagement metrics for published items from live Instagram Insights or the simulator."""
+    target = f"/campaigns/{campaign_id}/results"
+    svc = _svc(request)
+    if not svc.published_items(campaign_id):
+        return _redirect(target, error="Nothing to measure yet: publish approved items first.")
+    report = svc.ingest_metrics_report(campaign_id, actor="user", source=source if source in METRIC_SOURCES else "auto")
+    notes = []
+    if report.skipped_not_live:
+        notes.append(f"{report.skipped_not_live} dry-run post(s) have no live Instagram data")
+    if report.failed:
+        notes.append(f"Insights failed for {len(report.failed)} post(s): {report.failed[0][1]}")
+    errors = "; ".join(([report.error] if report.error else []) + notes)
+    if not report.metrics:
+        return _redirect(target, error=errors or "No metrics could be loaded.")
+    parts = []
+    if report.real_count:
+        parts.append(f"{report.real_count} from live Instagram Insights")
+    if report.synthetic_count:
+        parts.append(f"{report.synthetic_count} synthetic (simulated audience)")
+    return _redirect(target, ok=f"Loaded metrics: {', '.join(parts)}.", error=errors)
 
 
 @router.get("/campaigns/{campaign_id}/improve", response_class=HTMLResponse)

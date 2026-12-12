@@ -6,6 +6,7 @@ from pathlib import Path
 
 from app.core.config import Settings, load_settings
 from app.core.orchestrator import MarketingOrchestrator
+from app.media.stand_in import attach_stand_in_media
 from app.publishing.mock_instagram import MockInstagramPublisher
 from app.schemas.content import ContentStatus
 from app.schemas.operations import ApprovalStatus, PublishingStatus
@@ -49,8 +50,14 @@ def test_complete_end_to_end_feedback_loop(tmp_path: Path) -> None:
     rejected_pub = orch.publish_content(second_item.content_id)
     assert rejected_pub.status == PublishingStatus.BLOCKED
 
-    # Approve first item and mock-publish
+    # Approved but no media chosen yet -> blocked by the media gate
     orch.approve_content(first_item.content_id, ApprovalStatus.APPROVED, feedback="Ready")
+    no_media = orch.publish_content(first_item.content_id)
+    assert no_media.status == PublishingStatus.BLOCKED
+    assert "media" in (no_media.error_message or "").lower()
+
+    # Media chosen -> mock-publish succeeds
+    attach_stand_in_media(orch.repo, first_item)
     published = orch.publish_content(first_item.content_id)
     assert published.status == PublishingStatus.PUBLISHED
     assert orch.repo.get_content_item(first_item.content_id).status == ContentStatus.PUBLISHED  # type: ignore[union-attr]
@@ -58,6 +65,7 @@ def test_complete_end_to_end_feedback_loop(tmp_path: Path) -> None:
     # Only published items are measured: publish the rest of the approved batch
     for outcome in run1.outcomes[2:]:
         orch.approve_content(outcome.item.content_id, ApprovalStatus.APPROVED)
+        attach_stand_in_media(orch.repo, outcome.item)
         assert orch.publish_content(outcome.item.content_id).status == PublishingStatus.PUBLISHED
 
     summary1, rec1 = orch.simulate_and_analyze_campaign(run1.campaign.campaign_id)
@@ -99,6 +107,7 @@ def test_e2e_publishing_failure_and_insufficient_analytics(tmp_path: Path) -> No
     )
     item = run.outcomes[0].item
     orch.approve_content(item.content_id, ApprovalStatus.APPROVED)
+    attach_stand_in_media(orch.repo, item)
 
     failing_pub = MockInstagramPublisher(orch.repo, simulate_failure=True)
     fail_res = failing_pub.publish(item.content_id)

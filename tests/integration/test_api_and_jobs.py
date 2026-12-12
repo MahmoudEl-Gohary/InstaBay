@@ -93,8 +93,27 @@ def test_api_campaign_job_approve_and_publish(tmp_path: Path) -> None:
     assert pub_mismatch.json()["status"] == PublishingStatus.BLOCKED.value
     assert "hash mismatch" in (pub_mismatch.json()["error_message"] or "").lower()
 
-    # Re-approve and publish succeeds
+    # Re-approve: still blocked until media is chosen from the pool
     assert client.post(f"/api/content/{content_id}/approve", json={"reviewer": "tester"}).status_code == 200
+    pub_no_media = client.post(f"/api/content/{content_id}/publish")
+    assert pub_no_media.json()["status"] == PublishingStatus.BLOCKED.value
+    assert "media" in (pub_no_media.json()["error_message"] or "").lower()
+
+    # Build a pool via the API and choose media that fits the item's format
+    fmt = items[0]["content_format"]
+    img_ids = [
+        client.post("/api/media", json={"kind": "image", "url": f"https://cdn.example.com/p{i}.jpg"}).json()["asset_id"]
+        for i in range(2)
+    ]
+    vid_id = client.post("/api/media", json={"kind": "video", "url": "https://cdn.example.com/r.mp4"}).json()["asset_id"]
+    assert client.post("/api/media", json={"kind": "image", "url": "not-a-url"}).status_code == 422
+    assert len(client.get("/api/media").json()) == 3
+    wrong = [img_ids[0]] if fmt == "reel" else [vid_id]
+    assert client.put(f"/api/content/{content_id}/media", json={"asset_ids": wrong}).status_code == 422
+    chosen = {"reel": [vid_id], "carousel": img_ids, "feed_post": [img_ids[0]]}[fmt]
+    sel = client.put(f"/api/content/{content_id}/media", json={"asset_ids": chosen})
+    assert sel.status_code == 200 and [a["asset_id"] for a in sel.json()] == chosen
+
     pub_ok = client.post(f"/api/content/{content_id}/publish")
     assert pub_ok.status_code == 200
     assert pub_ok.json()["status"] == PublishingStatus.PUBLISHED.value

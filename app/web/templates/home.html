@@ -1,48 +1,102 @@
 {% extends "base.html" %}
-{% from "_macros.html" import empty_state, stat with context %}
-{% block title %}Home — Insta Bay{% endblock %}
+{% from "_macros.html" import badge, empty_state, stat with context %}
+{% from "_icons.html" import icon %}
+{% block title %}Overview — {{ brand_name }}{% endblock %}
+{% block crumbs %}<strong>Overview</strong>{% endblock %}
 {% block content %}
-<h1>Insta Bay Marketing Loop</h1>
-<p class="muted">Plan, review, approve, dry-run publish, measure, and improve bilingual Instagram campaigns.</p>
 
-<div class="card">
-    <h2 style="margin-top: 0;">Next action</h2>
-    <p>{{ next_action_reason }}</p>
-    <div class="row">
-        <a class="btn btn-primary" href="{{ next_action_url }}">{{ next_action_label }}</a>
-        <a class="btn" href="/campaigns/new">New campaign</a>
-    </div>
-</div>
-
-<h2>Content by status</h2>
-{% if status_counts %}
-<div class="stat-grid">
-    {% for label, count in status_counts.items() %}
-        {% set cls = label|status_badge_class %}
-        {% set tone = cls.replace("badge-", "") %}
-        {{ stat(count, label, tone if tone in ["ok", "bad", "warn", "info"] else "") }}
-    {% endfor %}
-</div>
-{% else %}
-{{ empty_state("No content items yet. Create a campaign to start the loop.", "New campaign", "/campaigns/new") }}
-{% endif %}
-
-<div class="row" style="justify-content: space-between; margin-top: 24px;">
-    <h2 style="margin: 0;">Recent activity</h2>
-    <a href="/activity">View all</a>
-</div>
-{% if recent_events %}
-<div class="card">
-    <div class="stack">
-    {% for ev in recent_events %}
-        <div>
-            <strong>{{ ev | humanize_event }}</strong>
-            <span class="muted">&middot; {{ ev.actor }} &middot; {{ ev.ts | time_ago }}</span>
+<section class="hero" aria-label="Next action">
+    <div>
+        <div class="eyebrow">Next action{% if ctx_campaign %} · {{ ctx_campaign.name }}{% endif %}</div>
+        <h1>{{ next_action_label }}</h1>
+        <p>{{ next_action_reason }}</p>
+        <div class="row">
+            <a class="btn btn-primary btn-lg" href="{{ next_action_url }}">{{ next_action_label }} {{ icon("arrow-right", 16, 2.2) }}</a>
+            <a class="btn btn-lg" href="/campaigns/new">{{ icon("plus", 16, 2.2) }} New campaign</a>
         </div>
-    {% endfor %}
     </div>
+    <ol class="loop" aria-label="The marketing loop">
+        {% set blurbs = {1: "Voice & pillars", 2: "Plan the week", 3: "AI writes + judges", 4: "You approve", 5: "Send to Instagram", 6: "Measure", 7: "Learn & re-plan"} %}
+        {% for s in steps %}
+        <li class="{% if s.done %}is-done{% endif %}{% if s.num == next_action_step %} is-next{% endif %}">
+            <b>{{ s.label }}</b>{{ blurbs[s.num] }}
+        </li>
+        {% endfor %}
+        <li><b>&#8635; Repeat</b>Better each round</li>
+    </ol>
+</section>
+
+<div class="stat-grid">
+    {{ stat(pf.totals.campaigns|default(0), "Campaigns") }}
+    {{ stat(pf.totals.pending_review|default(0), "Awaiting your review", "warn" if pf.totals.pending_review else "") }}
+    {{ stat(pf.totals.published|default(0), "Published posts", "info") }}
+    {% if pf.overall %}
+    {{ stat(pf.overall.average_save_rate ~ "%", "Avg save rate (all measured)", "ok") }}
+    {% else %}
+    {{ stat("—", "Avg save rate · measure a campaign first") }}
+    {% endif %}
 </div>
-{% else %}
-<p class="muted">No activity recorded yet.</p>
-{% endif %}
+
+<div class="split">
+    <div>
+        <div class="section-head" style="margin-top: var(--space-4);">
+            <h2>Campaigns</h2>
+            <a href="/campaigns">All campaigns &amp; insights &rarr;</a>
+        </div>
+        {% if recent_cards %}
+        <div class="campaign-cards">
+            {% for c in recent_cards %}
+            {% set total = c.items if c.items else 1 %}
+            <a class="campaign-card" href="/campaigns/{{ c.campaign.campaign_id }}">
+                <div class="row-between">{{ badge(c.stage) }}<span class="muted small">{{ c.campaign.created_at.isoformat()[:10] }}</span></div>
+                <div class="cc-name">{{ c.campaign.name }}</div>
+                <div class="muted small">{{ c.items }} posts{% if c.source_name %} · learned from {{ c.source_name }}{% endif %}</div>
+                <div class="meter" title="{{ c.published }} published, {{ c.approved }} approved of {{ c.items }}">
+                    <span class="m-pub" style="width: {{ (c.published / total * 100)|round(1) }}%"></span>
+                    <span class="m-apr" style="width: {{ ((c.approved - c.published if c.approved > c.published else 0) / total * 100)|round(1) }}%"></span>
+                </div>
+                <div class="row-between small">
+                    <span class="muted">{{ c.approved }} approved · {{ c.published }} published</span>
+                    {% if c.save_rate is not none %}<strong>{{ c.save_rate }}% saves</strong>{% endif %}
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        {{ empty_state("No campaigns yet. Review the brand, then plan a bilingual week of posts and Reels — nothing is published without your approval.", "Create your first campaign", "/campaigns/new", "campaigns") }}
+        {% endif %}
+
+        {% if status_counts %}
+        <h2>Content by status</h2>
+        <div class="card">
+            {% set total_items = status_counts.values()|sum %}
+            {% set colors = {"badge-ok": "#0b6b2b", "badge-warn": "#d9a21b", "badge-bad": "#b00020", "badge-info": "#257de0", "badge-muted": "#b8c1cd"} %}
+            <div class="status-strip" role="img" aria-label="{% for label, count in status_counts.items() %}{{ label }} {{ count }}{% if not loop.last %}, {% endif %}{% endfor %}">
+                {% for label, count in status_counts.items() %}<span style="width: {{ (count / total_items * 100)|round(1) }}%; background: {{ colors.get(label|status_badge_class, '#b8c1cd') }}" title="{{ label }}: {{ count }}"></span>{% endfor %}
+            </div>
+            <div class="legend">
+                {% for label, count in status_counts.items() %}<span><i class="swatch" style="background: {{ colors.get(label|status_badge_class, '#b8c1cd') }}"></i>{{ label }} <strong>{{ count }}</strong></span>{% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <aside>
+        <div class="section-head" style="margin-top: var(--space-4);">
+            <h2>Recent activity</h2>
+            <a href="/activity">View all</a>
+        </div>
+        <div class="card">
+            {% if recent_events %}
+            <ul class="timeline">
+                {% for ev in recent_events %}
+                <li>{{ ev | humanize_event }}<span class="t-meta">{{ ev.actor }} · {{ ev.ts | time_ago }}</span></li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="muted">No activity recorded yet.</p>
+            {% endif %}
+        </div>
+    </aside>
+</div>
 {% endblock %}

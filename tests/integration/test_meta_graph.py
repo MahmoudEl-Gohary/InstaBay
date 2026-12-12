@@ -12,6 +12,7 @@ from app.core.hashing import compute_content_hash
 from app.publishing.meta_graph import MetaGraphPublisher
 from app.schemas.campaign import Campaign, ContentFormat
 from app.schemas.content import ContentItem, ContentStatus, GeneratedPost, ReelScene, ReelStoryboard
+from app.schemas.media import MediaAsset, MediaKind
 from app.schemas.operations import ApprovalStatus, DataSourceType, PublishingStatus
 from app.storage.repository import MarketingRepository
 
@@ -89,7 +90,6 @@ def test_meta_graph_publisher_blocks_unapproved_and_runs_3_step_reel_flow(tmp_pa
         repo,
         access_token="secret_test_token",
         ig_user_id="17841400000000001",
-        default_video_url="https://cdn.example.com/reel.mp4",
         http_client=http,
         poll_interval_seconds=0.0,
     )
@@ -97,8 +97,16 @@ def test_meta_graph_publisher_blocks_unapproved_and_runs_3_step_reel_flow(tmp_pa
     # Unapproved -> blocked
     assert pub.publish(item.content_id).status == PublishingStatus.BLOCKED
 
-    # Approve -> 3-step Reel flow succeeds
+    # Approved but no media chosen -> blocked before any Graph API call
     ApprovalManager(repo).record_decision(item.content_id, ApprovalStatus.APPROVED)
+    no_media = pub.publish(item.content_id)
+    assert no_media.status == PublishingStatus.BLOCKED and "media" in (no_media.error_message or "").lower()
+    assert poll_calls["count"] == 0
+
+    # Choose the video from the pool -> 3-step Reel flow succeeds with that URL
+    video = MediaAsset(kind=MediaKind.VIDEO, url="https://cdn.example.com/reel.mp4")
+    repo.save_media_asset(video)
+    repo.set_content_media(item.content_id, [video.asset_id])
     res = pub.publish(item.content_id)
     assert res.status == PublishingStatus.PUBLISHED
     assert res.is_mock is False

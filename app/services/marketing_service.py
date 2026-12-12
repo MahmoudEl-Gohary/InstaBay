@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import threading
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from app.analytics.engine import AnalyticsEngine
+from app.analytics.features import posting_hour
 from app.analytics.synthetic import SyntheticEngagementGenerator
 from app.approval.manager import ApprovalManager
 from app.brand.loader import load_brand_identity
@@ -18,6 +20,7 @@ from app.evaluator.llm_evaluator import LLMContentEvaluator
 from app.evaluator.validator import ContentValidator
 from app.generator.generator import ContentGenerator
 from app.generator.revision import QualityPipelineOutcome, RevisionWorkflow
+from app.media.pool import MAX_UPLOAD_BYTES, is_public_http_url, safe_upload_name, selection_problems
 from app.optimizer.engine import OptimizationEngine
 from app.planner.planner import CampaignPlanner
 from app.publishing.base import PublisherAdapter
@@ -25,11 +28,13 @@ from app.publishing.mock_instagram import MockInstagramPublisher
 from app.schemas.brand import BrandIdentity
 from app.schemas.campaign import Campaign, CampaignStatus, ContentFormat
 from app.schemas.content import ContentItem, ContentStatus, GeneratedPost
+from app.schemas.media import MediaAsset, MediaKind, MediaSource
 from app.schemas.operations import (
     AnalyticsSummary,
     ApprovalDecision,
     ApprovalStatus,
     AuditEvent,
+    DataSourceType,
     EngagementMetrics,
     JobItemRecord,
     JobItemStatus,
@@ -46,6 +51,32 @@ class ApprovalBlockedError(ValueError):
     """Raised when a human tries to approve content that fails blocking validation."""
 
 
+class MediaError(ValueError):
+    """Raised for an invalid media pool action (bad URL, file type, size, or selection)."""
+
+
+METRIC_SOURCES = ("auto", "live", "synthetic")
+
+
+@dataclass
+class IngestReport:
+    """Outcome of one metrics load: what was saved and what could not be measured from the chosen source."""
+
+    source: str
+    metrics: list[EngagementMetrics] = field(default_factory=list)
+    skipped_not_live: int = 0  # dry-run posts have no Instagram media to read Insights from
+    failed: list[tuple[str, str]] = field(default_factory=list)  # (content_id, error)
+    error: str = ""
+
+    @property
+    def real_count(self) -> int:
+        return sum(1 for m in self.metrics if m.data_source == DataSourceType.REAL)
+
+    @property
+    def synthetic_count(self) -> int:
+        return sum(1 for m in self.metrics if m.data_source == DataSourceType.SYNTHETIC)
+
+
 def build_publisher(settings: Settings, repo: MarketingRepository) -> PublisherAdapter:
     """Return the live Meta Graph publisher only when explicitly enabled AND configured, else dry run."""
     if settings.publishing_mode == "live" and settings.is_live_meta_enabled:
@@ -56,15 +87,13 @@ def build_publisher(settings: Settings, repo: MarketingRepository) -> PublisherA
             access_token=settings.meta_access_token,
             ig_user_id=settings.ig_user_id,
             graph_version=settings.meta_graph_version,
-            default_image_url=settings.meta_image_url,
-            default_video_url=settings.meta_video_url,
+            public_base_url=settings.public_base_url,
         )
     return MockInstagramPublisher(
         repo,
         graph_version=settings.meta_graph_version,
         ig_user_id=settings.ig_user_id,
-        image_url=settings.meta_image_url,
-        video_url=settings.meta_video_url,
+        public_base_url=settings.public_base_url,
         daily_limit=settings.ig_daily_publish_limit,
     )
 
@@ -118,6 +147,7 @@ class MarketingService:
         self.job_outcomes: dict[str, list[QualityPipelineOutcome]] = {}
         self._lock = threading.Lock()
         self._worker_threads: list[threading.Thread] = []
+        self._seed_media_from_env()
 
     def get_brand(self) -> BrandIdentity:
         """Load and return the current validated BrandIdentity."""
@@ -806,6 +836,111 @@ class MarketingService:
         )
         return item
 
+    # ------------------------------------------------------------------ media pool
+
+    def _seed_media_from_env(self) -> None:
+        """One-time import of the legacy fixed META_IMAGE_URL / META_VIDEO_URL into the pool."""
+        if self.repo.get_setting("media_env_seeded") == "1":
+            return
+        for kind, url in ((MediaKind.IMAGE, self.settings.meta_image_url), (MediaKind.VIDEO, self.settings.meta_video_url)):
+            if url and is_public_http_url(url):
+                self.repo.save_media_asset(MediaAsset(kind=kind, url=url, label=f"Imported from .env ({kind.value})"))
+        self.repo.set_setting("media_env_seeded", "1")
+
+    def list_media(self, kind: MediaKind | None = None) -> list[MediaAsset]:
+        """List pool assets, newest first."""
+        return self.repo.list_media_assets(kind)
+
+    @staticmethod
+    def _clean_tags(tags: str | list[str]) -> list[str]:
+        raw = tags.split(",") if isinstance(tags, str) else tags
+        return [t.strip() for t in raw if t and t.strip()][:20]
+
+    def add_media_url(
+        self, kind: MediaKind, url: str, label: str = "", tags: str | list[str] = "", actor: str = "user"
+    ) -> MediaAsset:
+        """Add a publicly hosted image/video (e.g. a CDN or S3 URL) to the pool."""
+        url = url.strip()
+        if not is_public_http_url(url):
+            raise MediaError("Enter a full public URL starting with https:// (Instagram fetches the file from it).")
+        if any(a.url == url for a in self.repo.list_media_assets()):
+            raise MediaError("That URL is already in the media pool.")
+        asset = MediaAsset(kind=kind, url=url, label=label.strip()[:120], tags=self._clean_tags(tags))
+        self.repo.save_media_asset(asset)
+        self.repo.log_audit(actor, "media_added", "media", asset.asset_id, {"kind": kind.value, "source": "url"})
+        return asset
+
+    def add_media_upload(
+        self, original_name: str, stream: BinaryIO, label: str = "", tags: str | list[str] = "", actor: str = "user"
+    ) -> MediaAsset:
+        """Store an uploaded JPEG / MP4 / MOV in the media folder and add it to the pool."""
+        asset = MediaAsset(kind=MediaKind.IMAGE, source=MediaSource.UPLOAD)
+        resolved = safe_upload_name(asset.asset_id, original_name)
+        if resolved is None:
+            raise MediaError("Unsupported file type: Instagram accepts JPEG images and MP4/MOV videos.")
+        filename, kind = resolved
+        limit = MAX_UPLOAD_BYTES[kind]
+        media_dir = self.settings.media_dir
+        media_dir.mkdir(parents=True, exist_ok=True)
+        target = media_dir / filename
+        written = 0
+        try:
+            with target.open("wb") as out:
+                while chunk := stream.read(1024 * 1024):
+                    written += len(chunk)
+                    if written > limit:
+                        raise MediaError(f"File too large: {kind.value}s are limited to {limit // (1024 * 1024)} MB.")
+                    out.write(chunk)
+        except BaseException:
+            target.unlink(missing_ok=True)
+            raise
+        if written == 0:
+            target.unlink(missing_ok=True)
+            raise MediaError("The uploaded file is empty.")
+        asset.kind = kind
+        asset.filename = filename
+        asset.label = (label.strip() or Path(original_name).stem)[:120]
+        asset.tags = self._clean_tags(tags)
+        self.repo.save_media_asset(asset)
+        self.repo.log_audit(
+            actor, "media_added", "media", asset.asset_id, {"kind": kind.value, "source": "upload", "bytes": written}
+        )
+        return asset
+
+    def delete_media(self, asset_id: str, actor: str = "user") -> None:
+        """Remove an asset from the pool (and from any unpublished post selections)."""
+        asset = self.repo.get_media_asset(asset_id)
+        if asset is None:
+            raise MediaError("Media not found.")
+        self.repo.delete_media_asset(asset_id)
+        if asset.source == MediaSource.UPLOAD and asset.filename:
+            (self.settings.media_dir / asset.filename).unlink(missing_ok=True)
+        self.repo.log_audit(actor, "media_deleted", "media", asset_id, {"kind": asset.kind.value})
+
+    def set_content_media(self, content_id: str, asset_ids: list[str], actor: str = "user") -> list[MediaAsset]:
+        """Choose (in order) which pool assets a post will publish with."""
+        item = self.repo.get_content_item(content_id)
+        if item is None:
+            raise MediaError(f"Content '{content_id}' not found.")
+        pub = self.repo.get_latest_publishing_result(content_id)
+        if pub is not None and pub.status == PublishingStatus.PUBLISHED:
+            raise MediaError("This post is already published; its media can no longer be changed.")
+        ordered = list(dict.fromkeys(asset_ids))
+        assets = [self.repo.get_media_asset(a) for a in ordered]
+        if any(a is None for a in assets):
+            raise MediaError("One of the selected media items no longer exists.")
+        chosen = [a for a in assets if a is not None]
+        problems = selection_problems(item.content_format, chosen)
+        if problems:
+            raise MediaError(" ".join(problems))
+        self.repo.set_content_media(content_id, ordered)
+        self.repo.log_audit(actor, "media_selected", "content", content_id, {"asset_ids": ordered})
+        return chosen
+
+    def media_ok(self, item: ContentItem) -> bool:
+        """True when the post's current media selection satisfies its format rule."""
+        return not selection_problems(item.content_format, self.repo.get_content_media(item.content_id))
+
     def publish_item(self, content_id: str, actor: str = "user") -> PublishingResult:
         """Publish an approved content item through the configured PublisherAdapter."""
         result = self._publisher.publish(content_id)
@@ -844,43 +979,50 @@ class MarketingService:
                 pairs.append((item, pub))
         return pairs
 
-    def ingest_metrics(self, campaign_id: str, actor: str = "system") -> list[EngagementMetrics]:
-        """Ingest engagement for PUBLISHED items only.
+    def ingest_metrics(
+        self, campaign_id: str, actor: str = "system", source: str = "auto"
+    ) -> list[EngagementMetrics]:
+        """Ingest engagement for PUBLISHED items and return the saved metrics (see ``ingest_metrics_report``)."""
+        return self.ingest_metrics_report(campaign_id, actor=actor, source=source).metrics
 
-        Live-published media (real IG media id + Meta credentials) are read from Instagram Insights;
-        dry-run publications are measured by the content-aware simulator. Idempotent per item.
+    def ingest_metrics_report(self, campaign_id: str, actor: str = "system", source: str = "auto") -> IngestReport:
+        """Load engagement for PUBLISHED items from the chosen source.
+
+        * ``live``      - read Instagram Insights for posts published live (needs Meta credentials);
+                          dry-run posts are skipped because they have no Instagram media.
+        * ``synthetic`` - run every published post through the content-aware simulator.
+        * ``auto``      - live Insights where possible, simulator for the rest.
+
+        A post keeps metrics from one source only: loading from a new source replaces the old numbers,
+        so real and simulated results are never mixed for the same post. Idempotent per item.
         """
+        if source not in METRIC_SOURCES:
+            raise ValueError(f"Unknown metrics source '{source}'. Use one of: {', '.join(METRIC_SOURCES)}.")
+        report = IngestReport(source=source)
         published = self.published_items(campaign_id)
-        metrics: list[EngagementMetrics] = []
         live_pairs = [(i, p) for i, p in published if not p.is_mock and p.media_id]
-        sim_items = [i for i, p in published if p.is_mock or not p.media_id]
+        dry_items = [i for i, p in published if p.is_mock or not p.media_id]
 
-        if live_pairs and self.settings.is_live_meta_enabled:
-            from app.analytics.meta_insights import MetaInsightsClient
-
-            client = MetaInsightsClient(self.settings.meta_access_token, self.settings.meta_graph_version)
-            for item, pub in live_pairs:
-                try:
-                    m = client.fetch_media_metrics(
-                        media_id=str(pub.media_id),
-                        content_id=item.content_id,
-                        campaign_id=item.campaign_id,
-                        pillar=item.pillar,
-                        content_format=item.content_format,
-                        target_audience=item.post.target_audience,
-                        declared_duration_seconds=(
-                            item.reel_storyboard.suggested_duration_seconds if item.reel_storyboard else None
-                        ),
-                    )
-                    m.metric_id = f"met_{item.content_id}_real"
-                    metrics.append(m)
-                except Exception as exc:  # noqa: BLE001
-                    self.repo.log_audit("system", "insights_failed", "content", item.content_id, {"error": str(exc)[:200]})
+        sim_items: list[ContentItem] = []
+        if source == "synthetic":
+            sim_items = [i for i, _ in published]
         else:
-            sim_items += [i for i, _ in live_pairs]
+            if source == "live":
+                report.skipped_not_live = len(dry_items)
+                if not self.settings.is_live_meta_enabled:
+                    report.error = "Live Insights need META_ACCESS_TOKEN and IG_USER_ID in .env."
+                elif not live_pairs:
+                    report.error = "No posts in this campaign were published live to Instagram yet."
+            else:
+                sim_items = list(dry_items)
+            if live_pairs and self.settings.is_live_meta_enabled:
+                report.metrics += self._fetch_live_metrics(live_pairs, report)
+            elif source == "auto":
+                sim_items += [i for i, _ in live_pairs]
 
-        metrics += self.synthetic_generator.generate_for_items(sim_items)
-        for m in metrics:
+        report.metrics += self.synthetic_generator.generate_for_items(sim_items)
+        for m in report.metrics:
+            self.repo.delete_metrics_for_content(m.content_id, except_source=m.data_source.value)
             self.repo.save_engagement_metrics(m)
         self.repo.log_audit(
             actor=actor,
@@ -888,12 +1030,44 @@ class MarketingService:
             entity_type="campaign",
             entity_id=campaign_id,
             detail={
-                "count": len(metrics),
-                "real": sum(1 for m in metrics if m.data_source.value == "real"),
-                "synthetic": sum(1 for m in metrics if m.data_source.value == "synthetic"),
+                "source": source,
+                "count": len(report.metrics),
+                "real": report.real_count,
+                "synthetic": report.synthetic_count,
+                "skipped_not_live": report.skipped_not_live,
+                "failed": len(report.failed),
             },
         )
-        return metrics
+        return report
+
+    def _fetch_live_metrics(
+        self, live_pairs: list[tuple[ContentItem, PublishingResult]], report: IngestReport
+    ) -> list[EngagementMetrics]:
+        from app.analytics.meta_insights import MetaInsightsClient
+
+        client = MetaInsightsClient(self.settings.meta_access_token, self.settings.meta_graph_version)
+        out: list[EngagementMetrics] = []
+        for item, pub in live_pairs:
+            try:
+                m = client.fetch_media_metrics(
+                    media_id=str(pub.media_id),
+                    content_id=item.content_id,
+                    campaign_id=item.campaign_id,
+                    pillar=item.pillar,
+                    content_format=item.content_format,
+                    target_audience=item.post.target_audience,
+                    declared_duration_seconds=(
+                        item.reel_storyboard.suggested_duration_seconds if item.reel_storyboard else None
+                    ),
+                )
+                m.metric_id = f"met_{item.content_id}_real"
+                m.posting_hour = posting_hour(item.scheduled_at)
+                out.append(m)
+            except Exception as exc:  # noqa: BLE001
+                err = str(exc).replace(self.settings.meta_access_token, "[REDACTED]")[:200]
+                report.failed.append((item.content_id, err))
+                self.repo.log_audit("system", "insights_failed", "content", item.content_id, {"error": err})
+        return out
 
     def run_analysis(self, campaign_id: str) -> AnalyticsSummary:
         """Compute analytics summary for a campaign's persisted metrics."""

@@ -1,33 +1,88 @@
 {% extends "base.html" %}
+{% from "_macros.html" import stat with context %}
+{% from "_icons.html" import icon %}
 {% block title %}Benchmarks — Insta Bay{% endblock %}
+{% block crumbs %}<strong>Benchmarks</strong>{% endblock %}
 {% block content %}
-<h1>Benchmarks</h1>
-<p class="muted">Latest saved benchmark run from <code>benchmarks/results.json</code>. Live runs take several minutes on the Gemini free tier and run in the background.</p>
-{% if benchmark_status %}<p class="chip">Status: {{ benchmark_status }}</p>{% endif %}
-
-<div class="card row">
-    <form method="post" action="/benchmarks/run" class="inline-form">
-        <button type="submit" name="mode" value="offline" {% if not live_llm_available %}class="btn-primary"{% endif %}>Run offline benchmark</button>
-        {% if live_llm_available %}
-        <button type="submit" name="mode" value="live" class="btn-primary">Run live benchmark</button>
-        {% endif %}
-    </form>
-    <a class="btn" href="/benchmarks/download">Download JSON</a>
+<div class="page-head">
+    <div>
+        <h1>Benchmarks</h1>
+        <p>How good, how cheap and how autonomous the engine is — from the latest saved run (<code>benchmarks/results.json</code>).</p>
+    </div>
+    <div class="page-head-actions">
+        <form method="post" action="/benchmarks/run" class="inline-form row">
+            <button type="submit" name="mode" value="offline" {% if not live_llm_available %}class="btn-primary"{% endif %}>Run offline benchmark</button>
+            {% if live_llm_available %}<button type="submit" name="mode" value="live" class="btn-primary">{{ icon("sparkle", 15) }} Run live benchmark</button>{% endif %}
+        </form>
+        <a class="btn" href="/benchmarks/download">{{ icon("download", 15) }} JSON</a>
+    </div>
 </div>
+{% if benchmark_status %}<p><span class="chip">{{ icon("clock", 13) }} {{ benchmark_status }}</span></p>{% endif %}
 
 {% if results %}
-<div class="table-wrap">
-    <table>
-        <thead><tr><th>Metric</th><th>Value</th></tr></thead>
-        <tbody>
-        {% for k, v in results.items() %}
-            <tr><td>{{ k }}</td><td><code>{{ v }}</code></td></tr>
-        {% endfor %}
-        </tbody>
-    </table>
+{% set r = results %}
+<p class="muted">Run <code>{{ r.get("run_timestamp_utc", "-") }}</code> · {{ r.get("assets", "?") }} assets · generator <code>{{ r.get("generator_model", "-") }}</code>{% if r.get("judge_models_used") %} · judge <code>{{ r.judge_models_used|join(", ") }}</code>{% endif %} · mode {{ r.get("llm_mode", "-") }}</p>
+
+<h2>Quality <span class="muted" style="font-weight:400;">· scored by an independent judge, 1–5</span></h2>
+<div class="stat-grid">
+    {% for key, label in [("brand_consistency", "Brand consistency"), ("arabic_quality", "Arabic quality"), ("overall_judge_score", "Overall judge score")] %}
+    {% set m = r.get(key) %}
+    {% if m and m.mean is not none %}{{ stat(m.mean ~ " / 5", label ~ " · ± " ~ m.std, "ok" if m.mean >= 4 else "warn") }}{% else %}{{ stat("n/a", label ~ " · offline run") }}{% endif %}
+    {% endfor %}
+    {% if r.get("first_pass_valid_pct") is not none %}{{ stat(r.first_pass_valid_pct ~ "%", "First-pass valid", "ok") }}{% endif %}
 </div>
+{% if r.get("self_judge_bias") and r.self_judge_bias.get("mean_delta_avg_score") is not none %}
+<div class="callout">{{ icon("info") }}<div>Self-grading bias measured at <strong>+{{ r.self_judge_bias.mean_delta_avg_score }}</strong> when the generator scores its own work — which is why a separate judge model is used.</div></div>
+{% endif %}
+
+{% if r.get("content_loop") %}
+{% set cl = r.content_loop %}
+<h2>Optimization uplift <span class="muted" style="font-weight:400;">· baseline week → optimized week</span></h2>
+<div class="stat-grid">
+    {{ stat(cl.baseline_save_rate_pct ~ "% → " ~ cl.optimized_save_rate_pct ~ "%", "Save rate · " ~ '%+g'|format(cl.save_rate_uplift_pct) ~ "%", "ok" if cl.save_rate_uplift_pct > 0 else "bad") }}
+    {{ stat(cl.baseline_engagement_rate_pct ~ "% → " ~ cl.optimized_engagement_rate_pct ~ "%", "Engagement · " ~ '%+g'|format(cl.engagement_rate_uplift_pct) ~ "%", "ok" if cl.engagement_rate_uplift_pct > 0 else "bad") }}
+</div>
+{% endif %}
+
+{% if r.get("policy_simulation") %}
+<div class="card">
+    <div class="chart-title">Policy simulation · mean save-rate uplift over 4 rounds (95% CI)</div>
+    {% set ps = r.policy_simulation %}
+    {% set vmax = (ps.values()|map(attribute="mean_uplift_pct")|max) or 1 %}
+    <div class="hbar">
+    {% for name, p in ps.items() %}
+        <div class="hbar-row" title="{{ name.replace('_',' ') }}: {{ p.mean_uplift_pct }}% ± {{ p.ci95_half_width_pct }} · keeps {{ p.final_week_distinct_pillars }} of 4 pillars · {{ p.runs }} runs">
+            <span class="hbar-label">{{ name.replace("_", " ")|capitalize }}{% if name == "rule_based_optimizer" %} <span class="tag-best">Ours</span>{% endif %}</span>
+            <span class="hbar-track"><span class="hbar-fill" style="width: {{ ([p.mean_uplift_pct, 0]|max / vmax * 100)|round(1) }}%"></span></span>
+            <span class="hbar-value">+{{ p.mean_uplift_pct }}% <span class="muted">· {{ p.final_week_distinct_pillars }} pillars</span></span>
+        </div>
+    {% endfor %}
+    </div>
+    <p class="chart-note">The oracle cheats by knowing the hidden audience; the bandit gains more but collapses onto fewer pillars (off-brand). Ours keeps the brand mix.</p>
+</div>
+{% endif %}
+
+<h2>Efficiency &amp; autonomy</h2>
+<div class="stat-grid">
+    {% if r.get("tokens_per_asset") is not none %}{{ stat((r.tokens_per_asset / 1000)|round(1) ~ "k", "Tokens per asset") }}{% endif %}
+    {% if r.get("cost_usd_payg_per_asset") is not none %}{{ stat("$" ~ "%.4f"|format(r.cost_usd_payg_per_asset), "Cost per asset (pay-as-you-go)") }}{% endif %}
+    {% if r.get("generation_latency_ms_p50") is not none %}{{ stat((r.generation_latency_ms_p50 / 1000)|round(1) ~ " s", "Generation p50 · p95 " ~ (r.generation_latency_ms_p95 / 1000)|round(1) ~ " s") }}{% endif %}
+    {% if r.get("autonomy_unattended_pct") is not none %}{{ stat(r.autonomy_unattended_pct ~ "%", "Unattended actions · " ~ r.get("human_decisions", "?") ~ " human decisions", "info") }}{% endif %}
+</div>
+
+<details class="card">
+    <summary>All raw metrics</summary>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Metric</th><th>Value</th></tr></thead>
+            <tbody>
+            {% for k, v in results.items() %}<tr><td>{{ k }}</td><td><code>{{ v }}</code></td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</details>
 {% else %}
-<p class="muted">No benchmark results found yet.</p>
+<div class="card empty"><div class="empty-icon">{{ icon("chart", 24) }}</div><p>No benchmark results found yet. Run the offline benchmark to get a baseline in seconds.</p></div>
 {% endif %}
 
 {% if results_md %}

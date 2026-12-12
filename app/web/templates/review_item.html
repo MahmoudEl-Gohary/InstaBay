@@ -1,284 +1,294 @@
 {% extends "base.html" %}
 {% from "_macros.html" import badge, stat with context %}
+{% from "_icons.html" import icon, format_label %}
 {% block title %}Review Day {{ item.day_number }} — Insta Bay{% endblock %}
+{% block crumbs %}<a href="/campaigns/{{ item.campaign_id }}/review">Review queue</a> / <strong>Day {{ item.day_number }}</strong>{% endblock %}
 {% block content %}
-<div class="row" style="justify-content: space-between;">
-    <a href="/campaigns/{{ item.campaign_id }}/review">&larr; Review queue</a>
+{% set has_eval = not (item.llm_mode == "offline_demo" or evaluation is none) %}
+
+<div class="row-between" style="margin-bottom: 8px;">
+    <a href="/campaigns/{{ item.campaign_id }}/review" class="small">{{ icon("arrow-left", 14) }} Review queue</a>
     <div class="row">
-        {% if prev_id %}<a class="btn" href="/content/{{ prev_id }}">&larr; Previous</a>{% endif %}
+        {% if prev_id %}<a class="btn btn-small" href="/content/{{ prev_id }}">{{ icon("arrow-left", 14) }} Previous</a>{% endif %}
         <span class="muted">Item {{ position }} of {{ total_items }}</span>
-        {% if next_id %}<a class="btn" href="/content/{{ next_id }}">Next &rarr;</a>{% endif %}
+        {% if next_id %}<a class="btn btn-small" href="/content/{{ next_id }}">Next {{ icon("arrow-right", 14) }}</a>{% endif %}
     </div>
 </div>
 
-<div class="row" style="margin-top: 8px;">
-    <h1 style="margin: 0;">Day {{ item.day_number }}: {{ item.pillar }}</h1>
-    <span class="chip">{{ item.content_format.value.replace("_", " ").title() }}</span>
-    {{ badge(status_label) }}
+<div class="page-head">
+    <div>
+        <div class="row" style="margin-bottom: 4px;">{{ format_label(item.content_format.value) }} {{ badge(status_label) }}</div>
+        <h1>Day {{ item.day_number }}: {{ item.pillar }}</h1>
+        <p>{{ item.post.target_audience }} · planned {{ item.scheduled_at or item.planned_date or "-" }}{% if item.status_reason %} · {{ item.status_reason }}{% endif %}</p>
+    </div>
 </div>
-<p class="muted">
-    Audience: {{ item.post.target_audience }} | Planned post: {{ item.scheduled_at or item.planned_date or "-" }}
-    {% if item.status_reason %} | {{ item.status_reason }}{% endif %}
-</p>
 
 {% if approval_voided %}
-<div class="callout callout-bad" role="alert">
-    <span class="error-text">Approval voided:</span> Content changed after the last approval (content hash mismatch). Re-approve before publishing.
+<div class="callout callout-bad" role="alert">{{ icon("alert") }}
+    <div><span class="error-text">Approval voided:</span> Content changed after the last approval (content hash mismatch). Re-approve before publishing.</div>
 </div>
 {% endif %}
 
-<div class="stat-grid">
-    {% if validation.is_valid %}
-        {{ stat("Pass", "Structural checks" ~ (" (" ~ validation.warnings|length ~ " warn)" if validation.warnings else ""), "ok") }}
-    {% else %}
-        {{ stat(validation.errors|length ~ " failed", "Structural checks" ~ (" (" ~ validation.warnings|length ~ " warn)" if validation.warnings else ""), "bad") }}
-    {% endif %}
+<div class="split-review">
+    {# ---------------- Left: what the audience will see ---------------- #}
+    <div class="sticky-col">
+        <div class="ig-preview" aria-label="Instagram preview">
+            <div class="ig-header">
+                <span class="ig-avatar"><span>IB</span></span>
+                <div><strong>instabay</strong><div class="muted small">{{ brand.location if brand.location else "Hurghada, Red Sea" }}</div></div>
+            </div>
+            {% if media %}
+            <div class="ig-media">
+                {% set a = media[0] %}
+                {% if a.kind.value == "video" %}<video src="{{ a|media_preview }}" preload="metadata" muted controls></video>{% else %}<img src="{{ a|media_preview }}" alt="{{ a.label }}">{% endif %}
+                {% if media|length > 1 %}<span class="media-pos">1/{{ media|length }}</span>{% endif %}
+            </div>
+            {% else %}
+            <div class="ig-media-placeholder">
+                {{ icon(item.content_format.value, 32, 1.4) }}
+                <em>{{ item.post.visual_brief }}</em>
+                <a class="btn btn-small" href="/content/{{ item.content_id }}/media?next=/content/{{ item.content_id }}">{{ media_rule }} from the media library</a>
+            </div>
+            {% endif %}
 
-    {% if item.llm_mode == "offline_demo" or evaluation is none %}
-        <div class="stat">
-            <div class="stat-value"><span class="badge badge-muted">n/a</span></div>
-            <div class="stat-label">Offline demo, not evaluated</div>
-        </div>
-    {% else %}
-        {% set eval_tone = "ok" if evaluation.scores.average_score >= evaluation.pass_threshold else "warn" %}
-        {{ stat(evaluation.scores.average_score ~ " / 5", "Judge score (min " ~ evaluation.pass_threshold ~ ")", eval_tone) }}
-        {{ stat(evaluation.scores.arabic_quality ~ " / 5", "Arabic quality", "ok" if evaluation.scores.arabic_quality >= evaluation.pass_threshold else "warn") }}
-    {% endif %}
-
-    {% if approval_voided %}
-        {{ stat("Approval voided", "Approval status", "bad") }}
-    {% elif latest_approval and latest_approval.status.value == "approved" %}
-        {{ stat("Approved (valid)", "Approval status", "ok") }}
-    {% elif latest_approval and latest_approval.status.value == "rejected" %}
-        {{ stat("Rejected", "Approval status", "bad") }}
-    {% else %}
-        {{ stat("Not approved", "Approval status", "warn") }}
-    {% endif %}
-</div>
-
-<h2>Post preview</h2>
-<div class="two-col">
-    <div class="ig-preview">
-        <div class="ig-header">
-            <span class="ig-avatar">IB</span>
-            <div>
-                <strong>instabay</strong>
-                <div class="muted" style="font-size: 12px;">Arabic caption</div>
+            <input type="radio" name="lang" id="lang-ar" class="lang-radio" checked>
+            <input type="radio" name="lang" id="lang-en" class="lang-radio">
+            <div class="lang-toggle" role="group" aria-label="Caption language">
+                <label for="lang-ar">العربية</label>
+                <label for="lang-en">English</label>
+            </div>
+            <div class="ig-actions" aria-hidden="true">{{ icon("heart", 20) }}{{ icon("comment", 20) }}{{ icon("send", 20) }}<span class="ml-auto">{{ icon("bookmark", 20) }}</span></div>
+            <div class="ig-body">
+                <div class="lang-pane lang-ar">
+                    <div class="arabic-block" dir="rtl" lang="ar">{{ item.post.arabic_caption }}</div>
+                    <p class="hashtags" dir="rtl" lang="ar">{{ arabic_hashtags | join(" ") }}</p>
+                </div>
+                <div class="lang-pane lang-en">
+                    <p style="margin-top: 0;">{{ item.post.english_caption }}</p>
+                    <p class="hashtags">{{ english_hashtags | join(" ") }}</p>
+                </div>
             </div>
         </div>
-        <div class="ig-media-placeholder">Visual brief: {{ item.post.visual_brief }}</div>
-        <div class="arabic-block" dir="rtl" lang="ar">{{ item.post.arabic_caption }}</div>
-        <p style="margin-top: 10px; font-size: 13px; color: var(--accent);" dir="rtl" lang="ar">{{ arabic_hashtags | join(" ") }}</p>
+        {% if media|length > 1 %}
+        <div class="media-strip" style="margin-top: 8px;">
+            {% for a in media %}<div class="media-strip-item small" title="{{ a.label }}">{% if a.kind.value == "video" %}<video src="{{ a|media_preview }}" preload="metadata" muted></video>{% else %}<img src="{{ a|media_preview }}" alt="{{ a.label }}">{% endif %}</div>{% endfor %}
+        </div>
+        {% endif %}
+        {% if media %}<p class="small" style="margin-top: 6px;"><a href="/content/{{ item.content_id }}/media?next=/content/{{ item.content_id }}">Change media</a></p>{% endif %}
     </div>
 
-    <div class="ig-preview">
-        <div class="ig-header">
-            <span class="ig-avatar">IB</span>
-            <div>
-                <strong>instabay</strong>
-                <div class="muted" style="font-size: 12px;">English caption</div>
+    {# ---------------- Right: the verdict and what you can do ---------------- #}
+    <div>
+        <div class="verdict">
+            <div class="verdict-item {{ 'is-ok' if validation.is_valid else 'is-bad' }}">
+                <div class="v-label">Structural checks</div>
+                <div class="v-value">{% if validation.is_valid %}{{ icon("check-circle") }} Pass{% else %}{{ icon("x-circle") }} {{ validation.errors|length }} failed{% endif %}</div>
+                {% if validation.warnings %}<div class="small warn-text">{{ validation.warnings|length }} warning(s)</div>{% endif %}
+            </div>
+            {% if has_eval %}
+            {% set passed = evaluation.scores.average_score >= evaluation.pass_threshold %}
+            <div class="verdict-item {{ 'is-ok' if passed else 'is-warn' }}">
+                <div class="v-label">Judge score</div>
+                <div class="v-value">{{ evaluation.scores.average_score }} <span class="small" style="font-weight:500;">/ 5</span></div>
+                <div class="small muted">min {{ evaluation.pass_threshold }} · Arabic {{ evaluation.scores.arabic_quality }}</div>
+            </div>
+            {% else %}
+            <div class="verdict-item">
+                <div class="v-label">Judge score</div>
+                <div class="v-value"><span class="badge badge-muted no-dot">n/a</span></div>
+                <div class="small muted">Offline demo, not evaluated</div>
+            </div>
+            {% endif %}
+            {% if approval_voided %}
+            <div class="verdict-item is-bad"><div class="v-label">Approval</div><div class="v-value">{{ icon("alert") }} Voided</div></div>
+            {% elif latest_approval and latest_approval.status.value == "approved" %}
+            <div class="verdict-item is-ok"><div class="v-label">Approval</div><div class="v-value">{{ icon("shield") }} Approved</div><div class="small muted">bound to content hash</div></div>
+            {% elif latest_approval and latest_approval.status.value == "rejected" %}
+            <div class="verdict-item is-bad"><div class="v-label">Approval</div><div class="v-value">{{ icon("x-circle") }} Rejected</div></div>
+            {% else %}
+            <div class="verdict-item is-warn"><div class="v-label">Approval</div><div class="v-value">{{ icon("clock") }} Waiting</div><div class="small muted">needs your decision</div></div>
+            {% endif %}
+        </div>
+
+        <div class="card">
+            <h2 class="card-title">{{ icon("shield") }} Deterministic checks</h2>
+            <ul class="check-list">
+                {% if validation.is_valid %}
+                <li><span class="is-ok">{{ icon("check-circle") }}</span> All blocking structural and brand guardrail checks passed.</li>
+                {% endif %}
+                {% for err in validation.errors %}<li><span class="is-bad">{{ icon("x-circle") }}</span><span><span class="badge badge-bad">Fail</span> {{ err }}</span></li>{% endfor %}
+                {% for warn in validation.warnings %}<li><span class="is-warn">{{ icon("alert") }}</span><span><span class="badge badge-warn">Warning</span> {{ warn }}</span></li>{% endfor %}
+            </ul>
+        </div>
+
+        <div class="card">
+            <h2 class="card-title">{{ icon("sparkle") }} LLM judge evaluation</h2>
+            {% if not has_eval %}
+                <p class="muted" style="margin:0;">Offline demo, not evaluated. Run in Live LLM mode to score this item against the 1–5 rubric.</p>
+            {% else %}
+                <p class="muted small" style="margin-top:0;">Judge <code>{{ judge_model }}</code>{% if judge_model != item.generation_model %} — independent of generator <code>{{ item.generation_model }}</code>{% endif %} · recommendation: <strong>{{ evaluation.recommendation.value }}</strong></p>
+                <div class="score-list">
+                {% for dim, score in evaluation.scores.model_dump().items() %}
+                    <div class="score-row {% if score < evaluation.pass_threshold %}is-low{% endif %}" title="{{ evaluation.score_explanations.get(dim, '') }}">
+                        <span>{{ dim.replace("_", " ").capitalize() }}</span>
+                        <span class="score-track"><span class="score-fill" style="width: {{ (score / 5 * 100)|round(1) }}%"></span></span>
+                        <span class="score-val">{{ score }}</span>
+                    </div>
+                {% endfor %}
+                </div>
+                {% if evaluation.detected_problems or evaluation.suggested_improvements %}
+                <div class="grid-2" style="margin-top: 14px;">
+                    {% if evaluation.detected_problems %}
+                    <div><strong class="small">Problems found</strong>
+                        <ul style="margin: 4px 0 0 18px; font-size: 13.5px;">{% for p in evaluation.detected_problems %}<li>{{ p }}</li>{% endfor %}</ul></div>
+                    {% endif %}
+                    {% if evaluation.suggested_improvements %}
+                    <div><strong class="small">Suggested improvements</strong>
+                        <ul style="margin: 4px 0 0 18px; font-size: 13.5px;">{% for p in evaluation.suggested_improvements %}<li>{{ p }}</li>{% endfor %}</ul>
+                        <p class="muted small">Tip: paste one into “Request revision” below.</p></div>
+                    {% endif %}
+                </div>
+                {% endif %}
+                <details class="plain" style="margin-top: 10px;">
+                    <summary class="small">Why these scores</summary>
+                    <dl class="kv" style="font-size: 13px;">
+                    {% for dim, score in evaluation.scores.model_dump().items() %}<dt>{{ dim.replace("_", " ").capitalize() }} · {{ score }}</dt><dd>{{ evaluation.score_explanations.get(dim, "—") }}</dd>{% endfor %}
+                    </dl>
+                </details>
+            {% endif %}
+        </div>
+
+        <div class="card">
+            <h2 class="card-title">Details</h2>
+            <dl class="kv">
+                <dt>CTA</dt><dd>{{ item.post.cta }}</dd>
+                <dt>Objective</dt><dd>{{ item.post.content_objective }}</dd>
+                <dt>Visual brief</dt><dd>{{ item.post.visual_brief }}</dd>
+                <dt>Hashtags ({{ item.post.hashtags | length }} / {{ brand.hashtag_strategy.max_hashtags_per_post }})</dt>
+                <dd><div class="tag-list">
+                    {% for tag in arabic_hashtags %}<span class="chip" dir="rtl" lang="ar">{{ tag }}</span>{% endfor %}
+                    {% for tag in english_hashtags %}<span class="chip">{{ tag }}</span>{% endfor %}
+                </div></dd>
+            </dl>
+        </div>
+
+        <div id="other-actions">
+            <h2>Fix or change</h2>
+            <div class="decision-list">
+                <details>
+                    <summary>{{ icon("refresh", 16) }} Request revision <span class="muted" style="font-weight:400;">— AI rewrites with your note</span></summary>
+                    <form method="post" action="/content/{{ item.content_id }}/request-revision">
+                        <div class="field">
+                            <label for="revision_note">Revision note (required; triggers regeneration)</label>
+                            <input type="text" id="revision_note" name="note" required placeholder="Make the Arabic opener warmer.">
+                        </div>
+                        <button type="submit">Request revision</button>
+                    </form>
+                </details>
+                <details>
+                    <summary>{{ icon("edit", 16) }} Edit manually</summary>
+                    <p class="muted small" style="margin-top: 0;">Saving resets approval (new content hash) and re-runs deterministic validation.</p>
+                    <form method="post" action="/content/{{ item.content_id }}/edit">
+                        <div class="field">
+                            <label for="edit_ar">Arabic caption</label>
+                            <textarea id="edit_ar" name="arabic_caption" dir="rtl" lang="ar" required class="arabic-block" style="font-size:16px;">{{ item.post.arabic_caption }}</textarea>
+                        </div>
+                        <div class="field">
+                            <label for="edit_en">English caption</label>
+                            <textarea id="edit_en" name="english_caption" required>{{ item.post.english_caption }}</textarea>
+                        </div>
+                        <div class="field">
+                            <label for="edit_tags">Hashtags (space-separated)</label>
+                            <input type="text" id="edit_tags" name="hashtags" value="{{ item.post.hashtags | join(' ') }}" required>
+                        </div>
+                        <div class="field">
+                            <label for="edit_cta">CTA</label>
+                            <input type="text" id="edit_cta" name="cta" value="{{ item.post.cta }}" required>
+                        </div>
+                        <button type="submit">Save manual edit</button>
+                    </form>
+                </details>
+                <details>
+                    <summary>{{ icon("sparkle", 16) }} Regenerate this item</summary>
+                    <form method="post" action="/content/{{ item.content_id }}/regenerate">
+                        <div class="field">
+                            <label for="regen_instruction">Instruction (optional)</label>
+                            <input type="text" id="regen_instruction" name="instruction" placeholder="Focus on early morning reef clarity.">
+                        </div>
+                        <button type="submit">Regenerate this item</button>
+                    </form>
+                </details>
+                <details>
+                    <summary>{{ icon("x-circle", 16) }} Reject</summary>
+                    <form method="post" action="/content/{{ item.content_id }}/reject">
+                        <div class="field">
+                            <label for="reject_reason">Rejection reason (required)</label>
+                            <input type="text" id="reject_reason" name="reason" required placeholder="Off-brand claim.">
+                        </div>
+                        <button type="submit" class="btn-danger">Reject</button>
+                    </form>
+                </details>
             </div>
         </div>
-        <div class="ig-media-placeholder">Visual brief: {{ item.post.visual_brief }}</div>
-        <p>{{ item.post.english_caption }}</p>
-        <p style="margin-top: 10px; font-size: 13px; color: var(--accent);">{{ english_hashtags | join(" ") }}</p>
     </div>
-</div>
-
-<div class="card">
-    <h3>Details</h3>
-    <dl class="kv">
-        <dt>CTA</dt><dd>{{ item.post.cta }}</dd>
-        <dt>Objective</dt><dd>{{ item.post.content_objective }}</dd>
-        <dt>Visual brief</dt><dd>{{ item.post.visual_brief }}</dd>
-        <dt>Hashtags ({{ item.post.hashtags | length }} / {{ brand.hashtag_strategy.max_hashtags_per_post }})</dt>
-        <dd>
-            <div class="row">
-                {% for tag in arabic_hashtags %}<span class="chip" dir="rtl" lang="ar">{{ tag }}</span>{% endfor %}
-                {% for tag in english_hashtags %}<span class="chip">{{ tag }}</span>{% endfor %}
-            </div>
-        </dd>
-    </dl>
 </div>
 
 {% if item.reel_storyboard %}
-<h2>Reel storyboard</h2>
-<div class="card">
-    <p>
-        <strong>Hook:</strong> {{ item.reel_storyboard.hook }} |
-        <strong>Audio mood:</strong> {{ item.reel_storyboard.audio_mood }} |
-        <strong>Duration:</strong> {{ storyboard_sum_seconds }}s / {{ item.reel_storyboard.suggested_duration_seconds }}s declared
-        {% if (storyboard_sum_seconds - item.reel_storyboard.suggested_duration_seconds)|abs > 1 %}
-            <span class="badge badge-bad">Mismatch &gt; 1s</span>
-        {% else %}
-            <span class="badge badge-ok">Matches</span>
-        {% endif %}
-    </p>
+{% set sb = item.reel_storyboard %}
+<div class="section-head">
+    <h2>{{ icon("reel") }} Reel storyboard</h2>
+    <span class="row">
+        <span class="muted">{{ storyboard_sum_seconds }}s / {{ sb.suggested_duration_seconds }}s declared</span>
+        {% if (storyboard_sum_seconds - sb.suggested_duration_seconds)|abs > 1 %}<span class="badge badge-bad">Mismatch &gt; 1s</span>{% else %}<span class="badge badge-ok">Matches</span>{% endif %}
+    </span>
 </div>
-<div class="stack">
-    {% for s in item.reel_storyboard.scenes %}
-    <div class="card" style="margin: 0;">
-        <div class="row" style="justify-content: space-between;">
-            <strong>Scene {{ s.scene_number }} &middot; {{ s.duration_seconds }}s</strong>
-            <span class="muted">Overlay: {{ s.text_overlay }}</span>
-        </div>
-        <p>{{ s.visual_description }}</p>
-        <div class="two-col">
-            <div>
-                <div class="muted" style="font-size: 12px;">Arabic voiceover</div>
-                <div class="arabic-block" dir="rtl" lang="ar">{{ s.arabic_voiceover }}</div>
-            </div>
-            <div>
-                <div class="muted" style="font-size: 12px;">English voiceover</div>
-                <p>{{ s.english_voiceover }}</p>
-            </div>
-        </div>
-        <p class="muted" style="margin-top: 8px;">Editing notes: {{ s.editing_notes }}</p>
+<div class="card">
+    <div class="grid-2">
+        <div><span class="eyebrow">Hook</span><p class="quote">{{ sb.hook }}</p></div>
+        <div><span class="eyebrow">Audio mood</span><p>{{ sb.audio_mood }}</p></div>
+    </div>
+    <div class="timebar" title="Scene durations">
+        {% for s in sb.scenes %}<span style="flex: {{ s.duration_seconds }}" title="Scene {{ s.scene_number }}: {{ s.duration_seconds }}s"></span>{% endfor %}
+    </div>
+    <div class="muted small">Scene timeline (width = duration)</div>
+</div>
+<div class="storyboard">
+    {% for s in sb.scenes %}
+    <div class="scene">
+        <div class="scene-head"><span>Scene {{ s.scene_number }}</span><span class="chip">{{ s.duration_seconds }}s</span></div>
+        {% if s.text_overlay %}<span class="scene-overlay">{{ s.text_overlay }}</span>{% endif %}
+        <div>{{ s.visual_description }}</div>
+        <div class="arabic-block" dir="rtl" lang="ar">{{ s.arabic_voiceover }}</div>
+        <div class="muted">“{{ s.english_voiceover }}”</div>
+        {% if s.editing_notes %}<div class="muted small">✂ {{ s.editing_notes }}</div>{% endif %}
     </div>
     {% endfor %}
 </div>
 {% endif %}
 
-<div class="card">
-    <h3>Deterministic checks</h3>
-    <div class="stack">
-        {% if validation.is_valid %}
-            <div>{{ badge("Done") }} All blocking structural and brand guardrail checks passed.</div>
+<div class="grid-2" style="margin-top: var(--space-5);">
+    <details>
+        <summary>Meta panel <span class="muted" style="font-weight:400;">— model, tokens, hashes</span></summary>
+        <dl class="kv" style="font-size: 13px;">
+            <dt>Content ID</dt><dd><code>{{ item.content_id }}</code></dd>
+            <dt>Mode / model</dt><dd>{{ item.llm_mode }} / {{ item.generation_model or "-" }}</dd>
+            <dt>Latency</dt><dd>{{ item.generation_latency_ms }} ms</dd>
+            <dt>Tokens (in / out / total)</dt><dd>{{ item.input_tokens }} / {{ item.output_tokens }} / {{ item.token_usage }}</dd>
+            <dt>Revision count</dt><dd>{{ item.revision_count }}</dd>
+            <dt>Content hash</dt><dd><code>{{ item.content_hash or "-" }}</code></dd>
+            <dt>Approved hash</dt><dd><code>{{ latest_approval.content_hash if latest_approval and latest_approval.content_hash else "None" }}</code></dd>
+            <dt>Created / updated</dt><dd>{{ item.created_at.isoformat()[:19] }} / {{ item.updated_at.isoformat()[:19] }}</dd>
+        </dl>
+    </details>
+    <details>
+        <summary>History panel ({{ history_events|length }})</summary>
+        {% if history_events %}
+        <ul class="timeline">
+            {% for ev in history_events %}<li>{{ ev | humanize_event }}<span class="t-meta">{{ ev.actor }} · {{ ev.ts | time_ago }}</span></li>{% endfor %}
+        </ul>
+        {% else %}
+        <p class="muted">No audit history for this item yet.</p>
         {% endif %}
-        {% for err in validation.errors %}
-            <div><span class="badge badge-bad">Fail</span> {{ err }}</div>
-        {% endfor %}
-        {% for warn in validation.warnings %}
-            <div><span class="badge badge-warn">Warning</span> {{ warn }}</div>
-        {% endfor %}
-    </div>
-
-    <h3 style="margin-top: 16px;">LLM judge evaluation</h3>
-    {% if item.llm_mode == "offline_demo" or evaluation is none %}
-        <p class="muted">Offline demo, not evaluated. Run in Live LLM mode to score this item against the 1–5 rubric.</p>
-    {% else %}
-        <p class="muted">Judge model: <code>{{ judge_model }}</code>{% if judge_model != item.generation_model %} (independent of generator <code>{{ item.generation_model }}</code>){% endif %} | Average: {{ evaluation.scores.average_score }} / 5.0 (min {{ evaluation.pass_threshold }}) | Recommendation: {{ evaluation.recommendation.value }}</p>
-        <div class="table-wrap">
-            <table>
-                <thead><tr><th>Dimension</th><th>Score</th><th>Explanation</th></tr></thead>
-                <tbody>
-                {% for dim, score in evaluation.scores.model_dump().items() %}
-                    <tr>
-                        <td>{{ dim.replace("_", " ").capitalize() }}</td>
-                        <td>{{ score }}</td>
-                        <td>{{ evaluation.score_explanations.get(dim, "") }}</td>
-                    </tr>
-                {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        {% if evaluation.detected_problems or evaluation.suggested_improvements %}
-        <div class="two-col" style="margin-top: 12px;">
-            {% if evaluation.detected_problems %}
-            <div>
-                <strong>Problems the judge found</strong>
-                <ul style="margin: 4px 0 0 18px;">{% for p in evaluation.detected_problems %}<li>{{ p }}</li>{% endfor %}</ul>
-            </div>
-            {% endif %}
-            {% if evaluation.suggested_improvements %}
-            <div>
-                <strong>Suggested improvements</strong>
-                <ul style="margin: 4px 0 0 18px;">{% for p in evaluation.suggested_improvements %}<li>{{ p }}</li>{% endfor %}</ul>
-                <p class="muted">Tip: paste one into "Request revision" below to regenerate with it.</p>
-            </div>
-            {% endif %}
-        </div>
-        {% endif %}
-    {% endif %}
-</div>
-
-<details class="card">
-    <summary>Meta panel</summary>
-    <dl class="kv" style="margin-top: 10px;">
-        <dt>Content ID</dt><dd><code>{{ item.content_id }}</code></dd>
-        <dt>Mode / model</dt><dd>{{ item.llm_mode }} / {{ item.generation_model or "-" }}</dd>
-        <dt>Latency</dt><dd>{{ item.generation_latency_ms }} ms</dd>
-        <dt>Tokens (in / out / total)</dt><dd>{{ item.input_tokens }} / {{ item.output_tokens }} / {{ item.token_usage }}</dd>
-        <dt>Revision count</dt><dd>{{ item.revision_count }}</dd>
-        <dt>Content hash</dt><dd><code>{{ item.content_hash or "-" }}</code></dd>
-        <dt>Approved hash</dt><dd><code>{{ latest_approval.content_hash if latest_approval and latest_approval.content_hash else "None" }}</code></dd>
-        <dt>Created / updated</dt><dd>{{ item.created_at.isoformat()[:19] }} / {{ item.updated_at.isoformat()[:19] }}</dd>
-    </dl>
-</details>
-
-<details class="card">
-    <summary>History panel ({{ history_events|length }})</summary>
-    {% if history_events %}
-    <div class="stack" style="margin-top: 10px;">
-        {% for ev in history_events %}
-        <div>
-            <strong>{{ ev | humanize_event }}</strong>
-            <span class="muted">&middot; {{ ev.actor }} &middot; {{ ev.ts | time_ago }}</span>
-        </div>
-        {% endfor %}
-    </div>
-    {% else %}
-    <p class="muted" style="margin-top: 10px;">No audit history for this item yet.</p>
-    {% endif %}
-</details>
-
-<div id="other-actions">
-    <h2>Other actions</h2>
-    <details class="card">
-        <summary>Request revision</summary>
-        <form method="post" action="/content/{{ item.content_id }}/request-revision" style="margin-top: 10px;">
-            <div class="field">
-                <label for="revision_note">Revision note (required; triggers regeneration)</label>
-                <input type="text" id="revision_note" name="note" required placeholder="Make the Arabic opener warmer.">
-            </div>
-            <button type="submit">Request revision</button>
-        </form>
-    </details>
-
-    <details class="card">
-        <summary>Reject</summary>
-        <form method="post" action="/content/{{ item.content_id }}/reject" style="margin-top: 10px;">
-            <div class="field">
-                <label for="reject_reason">Rejection reason (required)</label>
-                <input type="text" id="reject_reason" name="reason" required placeholder="Off-brand claim.">
-            </div>
-            <button type="submit" class="btn-danger">Reject</button>
-        </form>
-    </details>
-
-    <details class="card">
-        <summary>Regenerate this item</summary>
-        <form method="post" action="/content/{{ item.content_id }}/regenerate" style="margin-top: 10px;">
-            <div class="field">
-                <label for="regen_instruction">Instruction (optional)</label>
-                <input type="text" id="regen_instruction" name="instruction" placeholder="Focus on early morning reef clarity.">
-            </div>
-            <button type="submit">Regenerate this item</button>
-        </form>
-    </details>
-
-    <details class="card">
-        <summary>Edit manually</summary>
-        <p class="muted" style="margin-top: 8px;">Saving resets approval (new content hash) and re-runs deterministic validation.</p>
-        <form method="post" action="/content/{{ item.content_id }}/edit">
-            <div class="field">
-                <label for="edit_ar">Arabic caption</label>
-                <textarea id="edit_ar" name="arabic_caption" dir="rtl" lang="ar" required>{{ item.post.arabic_caption }}</textarea>
-            </div>
-            <div class="field">
-                <label for="edit_en">English caption</label>
-                <textarea id="edit_en" name="english_caption" required>{{ item.post.english_caption }}</textarea>
-            </div>
-            <div class="field">
-                <label for="edit_tags">Hashtags (space-separated)</label>
-                <input type="text" id="edit_tags" name="hashtags" value="{{ item.post.hashtags | join(' ') }}" required>
-            </div>
-            <div class="field">
-                <label for="edit_cta">CTA</label>
-                <input type="text" id="edit_cta" name="cta" value="{{ item.post.cta }}" required>
-            </div>
-            <button type="submit">Save manual edit</button>
-        </form>
     </details>
 </div>
 
@@ -286,22 +296,22 @@
     {% if status_label.startswith("Published") %}
         <span class="badge badge-info">Published</span>
         <span class="muted">{{ publishing.media_id if publishing else "" }}</span>
-        <a class="btn" href="/campaigns/{{ item.campaign_id }}/results" style="margin-left:auto;">View results</a>
+        <a class="btn ml-auto" href="/campaigns/{{ item.campaign_id }}/results">View results {{ icon("arrow-right", 15) }}</a>
     {% elif not validation.is_valid %}
-        <span class="error-text">Approval disabled: fix the {{ validation.errors|length }} blocking check(s) by editing or regenerating.</span>
-        <a href="#other-actions" class="btn" style="margin-left: auto;">Fix it</a>
+        <span class="error-text">{{ icon("alert", 16) }} Approval disabled: fix the {{ validation.errors|length }} blocking check(s) by editing or regenerating.</span>
+        <a href="#other-actions" class="btn ml-auto">Fix it</a>
     {% elif status_label == "Approved" and not approval_voided %}
         <span class="badge badge-ok">Approved</span>
-        {% if next_pending_id %}<a class="btn" href="/content/{{ next_pending_id }}">Next item to review &rarr;</a>{% endif %}
-        <a class="btn btn-primary" href="/campaigns/{{ item.campaign_id }}/publish" style="margin-left: auto;">Go to publish &rarr;</a>
+        {% if next_pending_id %}<a class="btn" href="/content/{{ next_pending_id }}">Next item to review {{ icon("arrow-right", 15) }}</a>{% endif %}
+        <a class="btn btn-primary ml-auto" href="/campaigns/{{ item.campaign_id }}/publish">Go to publish {{ icon("arrow-right", 15) }}</a>
     {% else %}
         <label for="approve_feedback" class="sr-only">Approval note</label>
-        <input type="text" id="approve_feedback" name="feedback" placeholder="Optional approval note..." style="max-width: 280px;">
-        <button type="submit" class="btn-primary">Approve</button>
+        <input type="text" id="approve_feedback" name="feedback" placeholder="Optional approval note…" style="max-width: 280px;">
+        <button type="submit" class="btn-primary">{{ icon("check", 16, 2.2) }} Approve</button>
         {% if next_pending_id %}
-        <button type="submit" name="next_id" value="{{ next_pending_id }}">Approve &amp; next to review &rarr;</button>
+        <button type="submit" name="next_id" value="{{ next_pending_id }}">Approve &amp; next {{ icon("arrow-right", 15) }}</button>
         {% endif %}
-        <a href="#other-actions" class="muted" style="margin-left: auto;">Revise / reject / edit</a>
+        <a href="#other-actions" class="small ml-auto">Revise, edit or reject</a>
     {% endif %}
 </form>
 {% endblock %}
