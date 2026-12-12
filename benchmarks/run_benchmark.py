@@ -453,5 +453,7 @@ if __name__ == "__main__":
     parser.add_argument("--mode", choices=["live", "offline"], default="offline")
     parser.add_argument("--days", type=int, default=7)
     args = parser.parse_args()
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # Windows consoles default to cp1252 and choke on "→"
     out = run_benchmark(force_offline=(args.mode == "offline"), days=args.days)
     print(render_markdown(out))
