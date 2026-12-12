@@ -33,11 +33,28 @@ class Settings:
     prompts_dir: Path
     eval_pass_threshold: float
     max_revisions: int
+    judge_model: str = ""
+    llm_timeout_seconds: float = 60.0
+    llm_rate_limit_delay_seconds: float = 0.0
+    meta_access_token: str = ""
+    ig_user_id: str = ""
+    meta_graph_version: str = "v21.0"
+    publishing_mode: str = "dry_run"
 
     @property
     def is_live_llm_enabled(self) -> bool:
         """Return True when a non-empty Gemini API key is configured."""
         return bool(self.gemini_api_key.strip())
+
+    @property
+    def is_live_meta_enabled(self) -> bool:
+        """Return True when Meta Graph API credentials are configured."""
+        return bool(self.meta_access_token.strip() and self.ig_user_id.strip())
+
+    @property
+    def effective_judge_model(self) -> str:
+        """Return judge model name, defaulting to gemini_model if unset."""
+        return self.judge_model.strip() or self.gemini_model
 
 
 def load_settings(env_file: Path | None = None) -> Settings:
@@ -66,4 +83,11 @@ def load_settings(env_file: Path | None = None) -> Settings:
         prompts_dir=PROJECT_ROOT / "prompts",
         eval_pass_threshold=float(os.getenv("EVAL_PASS_THRESHOLD", "3.5")),
         max_revisions=int(os.getenv("MAX_REVISIONS", "1")),
+        judge_model=os.getenv("JUDGE_MODEL", "").strip(),
+        llm_timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "60")),
+        llm_rate_limit_delay_seconds=float(os.getenv("LLM_RATE_LIMIT_DELAY_SECONDS", "0")),
+        meta_access_token=os.getenv("META_ACCESS_TOKEN", "").strip(),
+        ig_user_id=os.getenv("IG_USER_ID", "").strip(),
+        meta_graph_version=os.getenv("META_GRAPH_VERSION", "v21.0").strip(),
+        publishing_mode=os.getenv("PUBLISHING_MODE", "dry_run").strip().lower(),
     )

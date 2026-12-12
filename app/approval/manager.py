@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.core.hashing import compute_content_hash
 from app.schemas.content import ContentStatus
 from app.schemas.operations import ApprovalDecision, ApprovalStatus
 from app.storage.repository import MarketingRepository
@@ -39,11 +40,16 @@ class ApprovalManager:
         if item is None:
             raise ValueError(f"Cannot record approval for unknown content_id '{content_id}'.")
 
+        current_hash = compute_content_hash(item)
+        item.content_hash = current_hash
+        self._repo.save_content_item(item)
+
         decision = ApprovalDecision(
             content_id=content_id,
             status=status,
             reviewer=reviewer,
             feedback=feedback,
+            content_hash=current_hash,
         )
         self._repo.save_approval_decision(decision)
 
@@ -57,6 +63,14 @@ class ApprovalManager:
         return decision
 
     def is_approved(self, content_id: str) -> bool:
-        """Independently verify whether a content item has an active APPROVED decision."""
+        """Independently verify active APPROVED decision matches current content hash."""
+        item = self._repo.get_content_item(content_id)
+        if item is None:
+            return False
         latest = self._repo.get_latest_approval(content_id)
-        return latest is not None and latest.status == ApprovalStatus.APPROVED
+        if latest is None or latest.status != ApprovalStatus.APPROVED:
+            return False
+        current_hash = compute_content_hash(item)
+        if latest.content_hash and latest.content_hash != current_hash:
+            return False
+        return True

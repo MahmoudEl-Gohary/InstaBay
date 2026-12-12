@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from app.schemas.campaign import Campaign
 from app.schemas.content import ContentItem, ContentStatus
@@ -10,7 +13,12 @@ from app.schemas.evaluation import ContentEvaluation
 from app.schemas.operations import (
     ApprovalDecision,
     ApprovalStatus,
+    AuditEvent,
     EngagementMetrics,
+    JobItemRecord,
+    JobItemStatus,
+    JobRecord,
+    JobStatus,
     OptimizationRecommendation,
     PublishingResult,
     PublishingStatus,
@@ -79,11 +87,15 @@ class MarketingRepository:
                 """
                 INSERT INTO content_items (
                     content_id, campaign_id, calendar_item_id, day_number,
-                    pillar, content_format, status, revision_count, payload_json, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    pillar, content_format, status, revision_count,
+                    content_hash, planned_date, scheduled_at, payload_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(content_id) DO UPDATE SET
                     status=excluded.status,
                     revision_count=excluded.revision_count,
+                    content_hash=excluded.content_hash,
+                    planned_date=excluded.planned_date,
+                    scheduled_at=excluded.scheduled_at,
                     payload_json=excluded.payload_json
                 """,
                 (
@@ -95,6 +107,9 @@ class MarketingRepository:
                     item.content_format.value,
                     item.status.value,
                     item.revision_count,
+                    item.content_hash,
+                    item.planned_date,
+                    item.scheduled_at,
                     item.model_dump_json(),
                     item.created_at.isoformat(),
                 ),
@@ -159,8 +174,8 @@ class MarketingRepository:
             conn.execute(
                 """
                 INSERT INTO approval_events (
-                    decision_id, content_id, status, reviewer, feedback, decided_at
-                ) VALUES (?, ?, ?, ?, ?, ?)
+                    decision_id, content_id, status, reviewer, feedback, content_hash, decided_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     decision.decision_id,
@@ -168,6 +183,7 @@ class MarketingRepository:
                     decision.status.value,
                     decision.reviewer,
                     decision.feedback,
+                    decision.content_hash,
                     decision.decided_at.isoformat(),
                 ),
             )
@@ -177,7 +193,7 @@ class MarketingRepository:
         with get_connection(self._db_path) as conn:
             row = conn.execute(
                 """
-                SELECT decision_id, content_id, status, reviewer, feedback, decided_at
+                SELECT decision_id, content_id, status, reviewer, feedback, content_hash, decided_at
                 FROM approval_events
                 WHERE content_id = ?
                 ORDER BY decided_at DESC, rowid DESC
@@ -193,8 +209,34 @@ class MarketingRepository:
             status=ApprovalStatus(row["status"]),
             reviewer=row["reviewer"],
             feedback=row["feedback"],
+            content_hash=row["content_hash"] or "",
             decided_at=row["decided_at"],
         )
+
+    def list_approvals_for_content(self, content_id: str) -> list[ApprovalDecision]:
+        """Return all approval events for a content item ordered oldest first."""
+        with get_connection(self._db_path) as conn:
+            rows = conn.execute(
+                """
+                SELECT decision_id, content_id, status, reviewer, feedback, content_hash, decided_at
+                FROM approval_events
+                WHERE content_id = ?
+                ORDER BY decided_at ASC, rowid ASC
+                """,
+                (content_id,),
+            ).fetchall()
+        return [
+            ApprovalDecision(
+                decision_id=r["decision_id"],
+                content_id=r["content_id"],
+                status=ApprovalStatus(r["status"]),
+                reviewer=r["reviewer"],
+                feedback=r["feedback"],
+                content_hash=r["content_hash"] or "",
+                decided_at=r["decided_at"],
+            )
+            for r in rows
+        ]
 
     def save_publishing_result(self, result: PublishingResult) -> None:
         """Persist a publishing event."""
@@ -301,3 +343,272 @@ class MarketingRepository:
                 (campaign_id,),
             ).fetchone()
         return OptimizationRecommendation.model_validate_json(row["payload_json"]) if row else None
+
+    def count_published_last_24h(self) -> int:
+        """Count published events from the last 24 hours."""
+        cutoff = datetime.now(timezone.utc).timestamp() - 86400
+        with get_connection(self._db_path) as conn:
+            rows = conn.execute(
+                "SELECT published_at FROM publishing_events WHERE status = ?",
+                (PublishingStatus.PUBLISHED.value,),
+            ).fetchall()
+        count = 0
+        for row in rows:
+            try:
+                ts = datetime.fromisoformat(row["published_at"]).timestamp()
+                if ts >= cutoff:
+                    count += 1
+            except ValueError:
+                continue
+        return count
+
+    def save_job(self, job: JobRecord) -> None:
+        """Insert or update a background JobRecord."""
+        with get_connection(self._db_path) as conn:
+            conn.execute(
+                """
+                INSERT INTO jobs (
+                    job_id, kind, campaign_id, status, total, done, failed,
+                    tokens, cost_usd, error, created_at, started_at, finished_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(job_id) DO UPDATE SET
+                    status=excluded.status,
+                    total=excluded.total,
+                    done=excluded.done,
+                    failed=excluded.failed,
+                    tokens=excluded.tokens,
+                    cost_usd=excluded.cost_usd,
+                    error=excluded.error,
+                    started_at=excluded.started_at,
+                    finished_at=excluded.finished_at
+                """,
+                (
+                    job.job_id,
+                    job.kind,
+                    job.campaign_id,
+                    job.status.value,
+                    job.total,
+                    job.done,
+                    job.failed,
+                    job.tokens,
+                    job.cost_usd,
+                    job.error,
+                    job.created_at,
+                    job.started_at,
+                    job.finished_at,
+                ),
+            )
+
+    def get_job(self, job_id: str) -> JobRecord | None:
+        """Retrieve a JobRecord by ID."""
+        with get_connection(self._db_path) as conn:
+            row = conn.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+        if row is None:
+            return None
+        return JobRecord(
+            job_id=row["job_id"],
+            kind=row["kind"],
+            campaign_id=row["campaign_id"],
+            status=JobStatus(row["status"]),
+            total=row["total"],
+            done=row["done"],
+            failed=row["failed"],
+            tokens=row["tokens"],
+            cost_usd=row["cost_usd"],
+            error=row["error"],
+            created_at=row["created_at"],
+            started_at=row["started_at"],
+            finished_at=row["finished_at"],
+        )
+
+    def list_jobs(self, campaign_id: str | None = None, limit: int = 20) -> list[JobRecord]:
+        """List jobs ordered newest first."""
+        with get_connection(self._db_path) as conn:
+            if campaign_id:
+                rows = conn.execute(
+                    "SELECT * FROM jobs WHERE campaign_id = ? ORDER BY created_at DESC LIMIT ?",
+                    (campaign_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+        return [
+            JobRecord(
+                job_id=r["job_id"],
+                kind=r["kind"],
+                campaign_id=r["campaign_id"],
+                status=JobStatus(r["status"]),
+                total=r["total"],
+                done=r["done"],
+                failed=r["failed"],
+                tokens=r["tokens"],
+                cost_usd=r["cost_usd"],
+                error=r["error"],
+                created_at=r["created_at"],
+                started_at=r["started_at"],
+                finished_at=r["finished_at"],
+            )
+            for r in rows
+        ]
+
+    def save_job_item(self, item: JobItemRecord) -> None:
+        """Insert or update a JobItemRecord."""
+        with get_connection(self._db_path) as conn:
+            conn.execute(
+                """
+                INSERT INTO job_items (
+                    job_id, slot_id, day_number, pillar, content_format,
+                    status, error, started_at, finished_at, tokens, latency_ms, content_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(job_id, slot_id) DO UPDATE SET
+                    status=excluded.status,
+                    error=excluded.error,
+                    started_at=excluded.started_at,
+                    finished_at=excluded.finished_at,
+                    tokens=excluded.tokens,
+                    latency_ms=excluded.latency_ms,
+                    content_id=excluded.content_id
+                """,
+                (
+                    item.job_id,
+                    item.slot_id,
+                    item.day_number,
+                    item.pillar,
+                    item.content_format,
+                    item.status.value,
+                    item.error,
+                    item.started_at,
+                    item.finished_at,
+                    item.tokens,
+                    item.latency_ms,
+                    item.content_id,
+                ),
+            )
+
+    def list_job_items(self, job_id: str) -> list[JobItemRecord]:
+        """List all per-slot job items ordered by day_number."""
+        with get_connection(self._db_path) as conn:
+            rows = conn.execute(
+                "SELECT * FROM job_items WHERE job_id = ? ORDER BY day_number ASC, slot_id ASC",
+                (job_id,),
+            ).fetchall()
+        return [
+            JobItemRecord(
+                job_id=r["job_id"],
+                slot_id=r["slot_id"],
+                day_number=r["day_number"],
+                pillar=r["pillar"],
+                content_format=r["content_format"],
+                status=JobItemStatus(r["status"]),
+                error=r["error"],
+                started_at=r["started_at"],
+                finished_at=r["finished_at"],
+                tokens=r["tokens"],
+                latency_ms=r["latency_ms"],
+                content_id=r["content_id"],
+            )
+            for r in rows
+        ]
+
+    def fail_stale_running_jobs(self) -> int:
+        """Mark any Running jobs left over from a previous process as Failed."""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        with get_connection(self._db_path) as conn:
+            cur = conn.execute(
+                """
+                UPDATE jobs
+                SET status = ?, error = ?, finished_at = ?
+                WHERE status = ?
+                """,
+                (
+                    JobStatus.FAILED.value,
+                    "Failed (server restarted)",
+                    now_iso,
+                    JobStatus.RUNNING.value,
+                ),
+            )
+            return int(cur.rowcount or 0)
+
+    def log_audit(
+        self,
+        actor: str,
+        event: str,
+        entity_type: str,
+        entity_id: str,
+        detail: dict[str, Any] | None = None,
+    ) -> AuditEvent:
+        """Append an immutable audit log record."""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        detail_json = json.dumps(detail or {}, ensure_ascii=False)
+        with get_connection(self._db_path) as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO audit_log (ts, actor, event, entity_type, entity_id, detail_json)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (now_iso, actor, event, entity_type, entity_id, detail_json),
+            )
+            row_id = int(cur.lastrowid or 0)
+        return AuditEvent(
+            id=row_id,
+            ts=now_iso,
+            actor=actor,
+            event=event,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            detail_json=detail_json,
+        )
+
+    def list_audit_events(
+        self,
+        entity_type: str | None = None,
+        entity_id: str | None = None,
+        limit: int = 100,
+    ) -> list[AuditEvent]:
+        """Return audit log entries ordered newest first."""
+        with get_connection(self._db_path) as conn:
+            if entity_type and entity_id:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM audit_log
+                    WHERE entity_type = ? AND entity_id = ?
+                    ORDER BY id DESC LIMIT ?
+                    """,
+                    (entity_type, entity_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM audit_log ORDER BY id DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+        return [
+            AuditEvent(
+                id=r["id"],
+                ts=r["ts"],
+                actor=r["actor"],
+                event=r["event"],
+                entity_type=r["entity_type"],
+                entity_id=r["entity_id"],
+                detail_json=r["detail_json"],
+            )
+            for r in rows
+        ]
+
+    def set_setting(self, key: str, value: str) -> None:
+        """Store a non-secret runtime setting in SQLite."""
+        with get_connection(self._db_path) as conn:
+            conn.execute(
+                """
+                INSERT INTO settings_kv (key, value) VALUES (?, ?)
+                ON CONFLICT(key) DO UPDATE SET value=excluded.value
+                """,
+                (key, value),
+            )
+
+    def get_setting(self, key: str, default: str = "") -> str:
+        """Retrieve a non-secret runtime setting from SQLite."""
+        with get_connection(self._db_path) as conn:
+            row = conn.execute("SELECT value FROM settings_kv WHERE key = ?", (key,)).fetchone()
+        return str(row["value"]) if row else default

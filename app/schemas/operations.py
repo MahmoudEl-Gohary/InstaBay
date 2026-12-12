@@ -28,6 +28,7 @@ class ApprovalDecision(BaseModel):
     status: ApprovalStatus
     reviewer: str = Field(default="human_reviewer")
     feedback: str = Field(default="")
+    content_hash: str = Field(default="")
     decided_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -105,3 +106,73 @@ class OptimizationRecommendation(BaseModel):
     rationale: str = Field(..., min_length=5)
     is_synthetic_basis: bool = True
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class JobStatus(str, Enum):
+    """Fixed vocabulary status for background generation jobs."""
+
+    QUEUED = "Queued"
+    RUNNING = "Running"
+    DONE = "Done"
+    DONE_WITH_ERRORS = "Done with errors"
+    FAILED = "Failed"
+    CANCELLED = "Cancelled"
+
+
+class JobItemStatus(str, Enum):
+    """Per-slot status within a background generation job."""
+
+    QUEUED = "Queued"
+    GENERATING = "Generating"
+    VALIDATING = "Validating"
+    EVALUATING = "Evaluating"
+    REVISING = "Revising"
+    DONE = "Done"
+    FAILED = "Failed"
+
+
+class JobItemRecord(BaseModel):
+    """Tracks execution state for a single calendar slot inside a job."""
+
+    job_id: str
+    slot_id: str
+    day_number: int = 1
+    pillar: str = ""
+    content_format: str = ""
+    status: JobItemStatus = JobItemStatus.QUEUED
+    error: str = ""
+    started_at: str | None = None
+    finished_at: str | None = None
+    tokens: int = 0
+    latency_ms: float = 0.0
+    content_id: str | None = None
+
+
+class JobRecord(BaseModel):
+    """Tracks overall state of a background generation job."""
+
+    job_id: str = Field(default_factory=lambda: f"job_{uuid4().hex[:8]}")
+    kind: str = "campaign_generation"
+    campaign_id: str
+    status: JobStatus = JobStatus.QUEUED
+    total: int = 0
+    done: int = 0
+    failed: int = 0
+    tokens: int = 0
+    cost_usd: float = 0.0
+    error: str = ""
+    created_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    started_at: str | None = None
+    finished_at: str | None = None
+
+
+class AuditEvent(BaseModel):
+    """Immutable audit log entry for traceability."""
+
+    id: int | None = None
+    ts: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    actor: str = "system"
+    event: str
+    entity_type: str
+    entity_id: str
+    detail_json: str = "{}"

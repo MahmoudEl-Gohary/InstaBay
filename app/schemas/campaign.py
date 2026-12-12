@@ -38,6 +38,8 @@ class ContentCalendarItem(BaseModel):
     content_idea: str = Field(..., min_length=10)
     suggested_cta: str = Field(..., min_length=3)
     suggested_posting_time: str = Field(..., min_length=3)
+    planned_date: str | None = None
+    scheduled_at: str | None = None
 
 
 class Campaign(BaseModel):

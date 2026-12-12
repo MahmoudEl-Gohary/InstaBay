@@ -1,0 +1,285 @@
+"""JSON API routes under /api/... with Pydantic response models."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from app.schemas.operations import (
+    AnalyticsSummary,
+    ApprovalDecision,
+    AuditEvent,
+    JobItemRecord,
+    JobRecord,
+    OptimizationRecommendation,
+    PublishingResult,
+)
+from app.services.marketing_service import MarketingService
+
+
+router = APIRouter(prefix="/api", tags=["api"])
+
+
+def _service(request: Request) -> MarketingService:
+    return request.app.state.service
+
+
+class CreateCampaignJobRequest(BaseModel):
+    """Request body for POST /api/campaigns."""
+
+    name: str = Field(..., min_length=3)
+    objective: str = Field(..., min_length=5)
+    target_audience: str = "All Segments"
+    duration_days: int = Field(default=7, ge=1, le=30)
+    start_date: str | None = None
+    optimization_insights: list[str] = Field(default_factory=list)
+    mode: str | None = None
+
+
+class CreateCampaignJobResponse(BaseModel):
+    """Response for POST /api/campaigns."""
+
+    campaign_id: str
+    job_id: str
+    status: str
+
+
+class JobStatusResponse(BaseModel):
+    """Response for GET /api/jobs/{job_id}."""
+
+    job: JobRecord
+    items: list[JobItemRecord]
+
+
+class ApproveRequest(BaseModel):
+    """Request body for approving a content item."""
+
+    reviewer: str = "api_reviewer"
+    feedback: str = ""
+
+
+class RejectRequest(BaseModel):
+    """Request body for rejecting a content item."""
+
+    reviewer: str = "api_reviewer"
+    reason: str = Field(..., min_length=1)
+
+
+class EditContentRequest(BaseModel):
+    """Request body for manually editing a content item."""
+
+    arabic_caption: str = Field(..., min_length=5)
+    english_caption: str = Field(..., min_length=5)
+    hashtags: list[str] = Field(..., min_length=1)
+    cta: str = Field(..., min_length=3)
+    visual_brief: str | None = None
+    actor: str = "api_reviewer"
+
+
+class RegenerateRequest(BaseModel):
+    """Request body for regenerating a content item."""
+
+    instruction: str = ""
+    mode: str | None = None
+    actor: str = "api_reviewer"
+
+
+@router.get("/health")
+def health() -> dict[str, str]:
+    """Basic health check endpoint."""
+    return {"status": "ok"}
+
+
+@router.get("/campaigns")
+def list_campaigns(request: Request) -> list[dict[str, Any]]:
+    """List all campaigns."""
+    svc = _service(request)
+    return [c.model_dump(mode="json") for c in svc.repo.list_campaigns()]
+
+
+@router.post("/campaigns", response_model=CreateCampaignJobResponse, status_code=202)
+def create_campaign_job(body: CreateCampaignJobRequest, request: Request) -> CreateCampaignJobResponse:
+    """Create a campaign and enqueue a background generation job."""
+    svc = _service(request)
+    try:
+        campaign, job = svc.create_campaign_job(
+            name=body.name,
+            objective=body.objective,
+            target_audience=body.target_audience,
+            duration_days=body.duration_days,
+            start_date=body.start_date,
+            optimization_insights=body.optimization_insights,
+            mode=body.mode,
+            actor="api",
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return CreateCampaignJobResponse(
+        campaign_id=campaign.campaign_id,
+        job_id=job.job_id,
+        status=job.status.value,
+    )
+
+
+@router.get("/campaigns/{campaign_id}")
+def get_campaign(campaign_id: str, request: Request) -> dict[str, Any]:
+    """Fetch a single campaign with its review items."""
+    svc = _service(request)
+    campaign = svc.repo.get_campaign(campaign_id)
+    if campaign is None:
+        raise HTTPException(status_code=404, detail="Campaign not found")
+    items = svc.repo.list_content_for_campaign(campaign_id)
+    return {
+        "campaign": campaign.model_dump(mode="json"),
+        "items": [i.model_dump(mode="json") for i in items],
+    }
+
+
+@router.get("/jobs/{job_id}", response_model=JobStatusResponse)
+def get_job(job_id: str, request: Request) -> JobStatusResponse:
+    """Poll background job status and per-slot progress."""
+    svc = _service(request)
+    job, items = svc.get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return JobStatusResponse(job=job, items=items)
+
+
+@router.post("/jobs/{job_id}/cancel", response_model=JobRecord)
+def cancel_job(job_id: str, request: Request) -> JobRecord:
+    """Request cancellation of a running job."""
+    svc = _service(request)
+    job = svc.cancel_job(job_id, actor="api")
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
+
+
+@router.post("/jobs/{job_id}/retry", response_model=JobRecord)
+def retry_job(job_id: str, request: Request, mode: str | None = None) -> JobRecord:
+    """Retry failed slots in a job."""
+    svc = _service(request)
+    job = svc.retry_failed_items(job_id, mode=mode, actor="api")
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
+
+
+@router.get("/content/{content_id}")
+def get_content(content_id: str, request: Request) -> dict[str, Any]:
+    """Fetch a single content item with validation, evaluation, and latest approval."""
+    svc = _service(request)
+    item = svc.repo.get_content_item(content_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Content item not found")
+    val = svc.validator.validate(item, svc.get_brand())
+    ev = svc.repo.get_latest_evaluation(content_id)
+    approval = svc.repo.get_latest_approval(content_id)
+    pub = svc.repo.get_latest_publishing_result(content_id)
+    return {
+        "item": item.model_dump(mode="json"),
+        "validation": val.model_dump(mode="json"),
+        "evaluation": ev.model_dump(mode="json") if ev else None,
+        "approval": approval.model_dump(mode="json") if approval else None,
+        "publishing": pub.model_dump(mode="json") if pub else None,
+    }
+
+
+@router.post("/content/{content_id}/approve", response_model=ApprovalDecision)
+def approve_content(content_id: str, body: ApproveRequest, request: Request) -> ApprovalDecision:
+    """Approve a content item bound to its current content hash."""
+    svc = _service(request)
+    try:
+        return svc.approve(content_id, reviewer=body.reviewer, feedback=body.feedback)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/content/{content_id}/reject", response_model=ApprovalDecision)
+def reject_content(content_id: str, body: RejectRequest, request: Request) -> ApprovalDecision:
+    """Reject a content item with a reason."""
+    svc = _service(request)
+    try:
+        return svc.reject(content_id, reason=body.reason, reviewer=body.reviewer)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/content/{content_id}/edit")
+def edit_content(content_id: str, body: EditContentRequest, request: Request) -> dict[str, Any]:
+    """Manually edit a content item (resets approval via new content hash)."""
+    svc = _service(request)
+    try:
+        item = svc.edit_content(
+            content_id=content_id,
+            arabic_caption=body.arabic_caption,
+            english_caption=body.english_caption,
+            hashtags=body.hashtags,
+            cta=body.cta,
+            visual_brief=body.visual_brief,
+            actor=body.actor,
+        )
+        return item.model_dump(mode="json")
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/content/{content_id}/regenerate")
+def regenerate_content(content_id: str, body: RegenerateRequest, request: Request) -> dict[str, Any]:
+    """Regenerate a single content item."""
+    svc = _service(request)
+    try:
+        item = svc.regenerate_item(
+            content_id=content_id,
+            instruction=body.instruction,
+            actor=body.actor,
+            mode=body.mode,
+        )
+        return item.model_dump(mode="json")
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/content/{content_id}/publish", response_model=PublishingResult)
+def publish_content(content_id: str, request: Request) -> PublishingResult:
+    """Publish a content item (requires valid approval matching current content hash)."""
+    svc = _service(request)
+    return svc.publish_item(content_id, actor="api")
+
+
+@router.post("/campaigns/{campaign_id}/publish-approved", response_model=list[PublishingResult])
+def publish_all_approved(campaign_id: str, request: Request) -> list[PublishingResult]:
+    """Publish all approved items in a campaign."""
+    svc = _service(request)
+    return svc.publish_all_approved(campaign_id, actor="api")
+
+
+@router.post("/campaigns/{campaign_id}/metrics/ingest")
+def ingest_metrics(campaign_id: str, request: Request) -> dict[str, Any]:
+    """Generate/ingest synthetic metrics for a campaign."""
+    svc = _service(request)
+    metrics = svc.ingest_metrics(campaign_id, actor="api")
+    return {"count": len(metrics), "data_source": "synthetic"}
+
+
+@router.get("/campaigns/{campaign_id}/results", response_model=AnalyticsSummary)
+def get_results(campaign_id: str, request: Request) -> AnalyticsSummary:
+    """Return analytics summary for a campaign."""
+    svc = _service(request)
+    return svc.run_analysis(campaign_id)
+
+
+@router.get("/campaigns/{campaign_id}/improve", response_model=OptimizationRecommendation)
+def get_recommendations(campaign_id: str, request: Request) -> OptimizationRecommendation:
+    """Compute and return optimization recommendations for a campaign."""
+    svc = _service(request)
+    return svc.get_recommendations(campaign_id)
+
+
+@router.get("/audit", response_model=list[AuditEvent])
+def list_audit(request: Request, limit: int = 100) -> list[AuditEvent]:
+    """Return recent audit log events."""
+    svc = _service(request)
+    return svc.list_audit_events(limit=limit)

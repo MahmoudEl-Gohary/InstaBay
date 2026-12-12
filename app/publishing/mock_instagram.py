@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+from app.core.hashing import compute_content_hash
 from app.publishing.base import PublisherAdapter
 from app.schemas.content import ContentStatus
 from app.schemas.operations import ApprovalStatus, PublishingResult, PublishingStatus
@@ -67,6 +68,18 @@ class MockInstagramPublisher(PublisherAdapter):
                 status=PublishingStatus.BLOCKED,
                 is_mock=True,
                 error_message="Publishing blocked: explicit human approval is required.",
+            )
+            self._repo.save_publishing_result(blocked)
+            return blocked
+
+        # Approval is bound to exact content hash; reject if item changed after approval
+        current_hash = compute_content_hash(item)
+        if latest_approval.content_hash and latest_approval.content_hash != current_hash:
+            blocked = PublishingResult(
+                content_id=content_id,
+                status=PublishingStatus.BLOCKED,
+                is_mock=True,
+                error_message="Publishing blocked: content changed after approval (hash mismatch). Re-approve required.",
             )
             self._repo.save_publishing_result(blocked)
             return blocked

@@ -80,5 +80,13 @@ class ContentItem(BaseModel):
     revision_count: int = Field(default=0, ge=0)
     generation_latency_ms: float = Field(default=0.0, ge=0.0)
     token_usage: int = Field(default=0, ge=0)
+    input_tokens: int = Field(default=0, ge=0)
+    output_tokens: int = Field(default=0, ge=0)
+    generation_model: str = Field(default="")
     llm_mode: str = Field(default="offline")
+    content_hash: str = Field(default="")
+    status_reason: str = Field(default="")
+    planned_date: str | None = None
+    scheduled_at: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
