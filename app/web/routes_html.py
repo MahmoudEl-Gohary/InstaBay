@@ -156,13 +156,27 @@ def brand_update(
 
 @router.post("/brand/generate")
 def brand_generate_draft(request: Request) -> RedirectResponse:
-    """Trigger draft brand generation from brief (implemented in Phase 3 BrandStrategist)."""
+    """Generate a BrandIdentity draft from the challenge brief using BrandStrategist."""
+    from app.brand.strategist import BrandStrategist
+
     svc = _svc(request)
-    svc.repo.log_audit("user", "brand_generate_requested", "brand", "instabay", {})
-    return RedirectResponse(
-        url="/brand?ok=Seed+brand+loaded;+LLM+BrandStrategist+enabled+in+Phase+3",
-        status_code=303,
+    brief = (
+        "Insta Bay is a beach resort & spa on the Red Sea in Hurghada, Egypt. "
+        "Turquoise water, snorkeling and diving, relaxed-luxury vibes, every moment worth posting. "
+        "Guests: Egyptian domestic travelers, GCC visitors, European tourists."
     )
+    try:
+        llm = create_llm_client(svc.settings.gemini_api_key, svc.settings.gemini_model)
+        strategist = BrandStrategist(llm)
+        brand_draft, used_live = strategist.generate_from_brief(brief)
+        svc.settings.brand_path.write_text(brand_draft.model_dump_json(indent=2), encoding="utf-8")
+        ver = int(svc.repo.get_setting("brand_version", "1")) + 1
+        svc.repo.set_setting("brand_version", str(ver))
+        svc.repo.log_audit("user", "brand_generated", "brand", brand_draft.brand_name, {"live": used_live, "version": ver})
+        msg = "Brand+draft+generated+via+Live+LLM" if used_live else "Offline+demo:+seed+brand+loaded"
+        return RedirectResponse(url=f"/brand?ok={msg}", status_code=303)
+    except Exception as exc:  # noqa: BLE001
+        return RedirectResponse(url=f"/brand?error={str(exc)[:180]}", status_code=303)
 
 
 @router.get("/campaigns", response_class=HTMLResponse)

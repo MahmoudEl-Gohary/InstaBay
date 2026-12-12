@@ -11,6 +11,10 @@ class AudienceSegment(BaseModel):
     name: str = Field(..., min_length=2)
     description: str = Field(..., min_length=5)
     primary_languages: list[str] = Field(..., min_length=1)
+    arabic_register: str = Field(
+        default="Modern Standard Arabic (clear, warm hospitality tone)",
+        min_length=5,
+    )
     key_motivators: list[str] = Field(..., min_length=1)
 
 

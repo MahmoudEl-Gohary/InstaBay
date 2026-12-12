@@ -14,18 +14,21 @@
       "name": "Egyptian Domestic Travelers",
       "description": "Cairo and Alexandria professionals, couples, and families seeking a quick Red Sea weekend reset with great food, calm beaches, and effortless hospitality.",
       "primary_languages": ["Arabic", "English"],
+      "arabic_register": "Warm Egyptian-leaning colloquial-MSA blend (natural, friendly, unforced).",
       "key_motivators": ["Weekend escape", "Warm Egyptian hospitality", "Family-friendly beach calm", "Golden-hour aesthetics"]
     },
     {
       "name": "GCC Visitors",
       "description": "Travelers from Saudi Arabia, UAE, and Kuwait looking for private coastal relaxation, refined spa experiences, and family-oriented beachfront comfort.",
       "primary_languages": ["Arabic", "English"],
+      "arabic_register": "Gulf-friendly Modern Standard Arabic (polished, welcoming, privacy-conscious).",
       "key_motivators": ["Privacy and comfort", "Spa and wellness", "Sea-view dining", "Seamless service"]
     },
     {
       "name": "European Tourists",
       "description": "Sun-seekers and diving/snorkeling enthusiasts from Germany, UK, and Central Europe drawn to crystal-clear Red Sea reefs and year-round warmth.",
       "primary_languages": ["English"],
+      "arabic_register": "Simple, clear Modern Standard Arabic for secondary bilingual captions.",
       "key_motivators": ["Snorkeling and coral reefs", "Year-round sunshine", "Relaxed-luxury value", "Authentic coastal atmosphere"]
     }
   ],

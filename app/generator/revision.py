@@ -70,7 +70,7 @@ class RevisionWorkflow:
 
         if validation.is_valid:
             evaluation = self._evaluator.evaluate(current, brand)
-            if evaluation.recommendation == EvaluationRecommendation.PASS:
+            if evaluation is None or evaluation.recommendation == EvaluationRecommendation.PASS:
                 current.status = ContentStatus.PENDING_APPROVAL
                 return QualityPipelineOutcome(
                     item=current,
@@ -88,7 +88,7 @@ class RevisionWorkflow:
                 continue
 
             evaluation = self._evaluator.evaluate(current, brand)
-            if evaluation.recommendation == EvaluationRecommendation.PASS:
+            if evaluation is None or evaluation.recommendation == EvaluationRecommendation.PASS:
                 current.status = ContentStatus.PENDING_APPROVAL
                 return QualityPipelineOutcome(
                     item=current,

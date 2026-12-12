@@ -72,12 +72,16 @@ def run_benchmark(
         all_outcomes = baseline_run.outcomes + opt_run.outcomes
         evals = [o.evaluation for o in all_outcomes if o.evaluation is not None]
 
-        avg_brand_consistency = round(
-            sum(e.scores.brand_consistency for e in evals) / len(evals), 2
-        )
-        avg_arabic_quality = round(
-            sum(e.scores.arabic_fluency for e in evals) / len(evals), 2
-        )
+        if evals:
+            avg_brand_consistency: float | str = round(
+                sum(e.scores.brand_consistency for e in evals) / len(evals), 2
+            )
+            avg_arabic_quality: float | str = round(
+                sum(e.scores.arabic_fluency for e in evals) / len(evals), 2
+            )
+        else:
+            avg_brand_consistency = "not evaluated (offline)"
+            avg_arabic_quality = "not evaluated (offline)"
         avg_latency_ms = round(
             sum(o.item.generation_latency_ms for o in all_outcomes) / len(all_outcomes), 2
         )

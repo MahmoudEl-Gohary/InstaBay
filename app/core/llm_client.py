@@ -314,19 +314,108 @@ class OfflineDemoLLMClient:
             ]
         return {"calendar_items": items[: max(1, min(duration_days, len(items)))]}
 
+    def _pick_variant(self, prompt: str) -> tuple[str, int]:
+        """Extract pillar key and deterministic variant index from prompt."""
+        day_match = re.search(r"Day:\s*(\d+)", prompt)
+        day_num = int(day_match.group(1)) if day_match else 1
+        pillar_key = "reef"
+        if "Stays & Spa" in prompt:
+            pillar_key = "spa"
+        elif "Golden Hour & Dining" in prompt:
+            pillar_key = "dining"
+        elif "Local Hurghada" in prompt:
+            pillar_key = "local"
+        return pillar_key, (day_num - 1) % 3
+
     def _build_demo_post(self, prompt: str) -> dict[str, Any]:
-        """Return a natural bilingual feed/carousel post."""
+        """Return varied bilingual copy keyed by pillar and day (offline demo, not evaluated)."""
+        templates: dict[str, list[tuple[str, str, str, str]]] = {
+            "reef": [
+                (
+                    "في انستا باي، الصباح الباكر هو أفضل وقت لاكتشاف الشعاب المرجانية الهادئة أمام الشاطئ. مياه فيروزية صافية على بُعد خطوات من غرفتك. احفظ هذا الدليل لرحلتك القادمة إلى الغردقة.",
+                    "Early mornings at Insta Bay offer the calmest window over our shallow Red Sea reef. Clear turquoise water sits steps from your terrace. Save this guide for your next Hurghada trip.",
+                    "Save this reef timing guide for your next Hurghada escape.",
+                    "Wide morning shot over clear turquoise shallows with sunlight hitting shallow coral.",
+                ),
+                (
+                    "عشر دقائق من السباحة الهادئة تكفي لتشاهد عالم البحر الأحمر المضيء بالقرب من الرصيف الخشبي. بدون استعجال، بدون زحام. شارك المنشور مع رفيقك في الغوص.",
+                    "Ten unhurried minutes off the wooden jetty reveal sunlit coral and parrotfish right along the shoreline. Send this to your snorkel partner for Hurghada.",
+                    "Send this to your snorkel partner.",
+                    "Natural underwater angle looking upward through clear Red Sea rays.",
+                ),
+                (
+                    "قبل أن ترتفع حرارة الظهيرة، يكون سطح البحر كالمرآة الصافية في الغردقة. نصيحتنا البسيطة: ابدأ يومك على الشاطئ مبكراً واستمتع بالهدوء الحقيقي.",
+                    "Before midday breezes arrive, the Red Sea lies glassy and clear. Start early on the shoreline for the quietest swim of the day.",
+                    "Save this calm morning tip for your Red Sea stay.",
+                    "Minimalist composition of snorkel mask on warm limestone beside turquoise water.",
+                ),
+            ],
+            "spa": [
+                (
+                    "الراحة الحقيقية لا تحتاج لضجيج. أجنحة مشمسة، كابانات خاصة على الشاطئ، وجلسات سبا هادئة على إيقاع البحر الأحمر في انستا باي.",
+                    "Rest does not need spectacle. Sunlit terraces, private shoreline cabanas, and quiet spa rituals paced to the Red Sea at Insta Bay.",
+                    "Share with someone who needs an unhurried weekend.",
+                    "Warm sand and sunlit linen curtains framing a private cabana.",
+                ),
+                (
+                    "صباحك في السبا يبدأ بقهوة هادئة وإطلالة مباشرة على المياه الفيروزية. خُذ وقتك واستمتع بهدوء الغردقة بعيداً عن روتين الأسبوع.",
+                    "Slow mornings move from shoreline coffee to mineral spa calm with direct sea views. Unwind at your own pace in Hurghada.",
+                    "Save this view for your next sanctuary stay.",
+                    "Close-up of herbal tea tray on limestone overlooking calm sea slate.",
+                ),
+                (
+                    "بين الظل الهادئ والنسيم البحري الخفيف، صُممت مساحات انستا باي لتمنحك خصوصية وهدوءاً طوال اليوم.",
+                    "Shaded terraces and soft coastal breezes turn quiet afternoons into the best part of your Hurghada stay.",
+                    "Bookmark this for your next quiet Red Sea weekend.",
+                    "Uncluttered architectural shot of shaded limestone lounge by the bay.",
+                ),
+            ],
+            "dining": [
+                (
+                    "عند الغروب يتحول شاطئ الغردقة إلى لوحة دافئة من ألوان العنبر. طاولة قريبة من الماء وأجواء هادئة تختتم بها يومك في انستا باي.",
+                    "As sunset turns the Hurghada horizon amber, shoreline tables fill with lantern light and fresh coastal flavors at Insta Bay.",
+                    "Tag who you would bring to this sunset table.",
+                    "Golden-hour sidelight across a linen-dressed coastal dining table.",
+                ),
+                (
+                    "الأمسيات على البحر الأحمر لها إيقاع خاص: مأكولات بحرية طازجة، هواء لطيف، وإضاءة دافئة تعكس هدوء الموج.",
+                    "Evenings on the Red Sea keep their own calm rhythm: fresh coastal plates, sea breeze, and warm lantern light beside the water.",
+                    "Save this for your next Hurghada dinner evening.",
+                    "Overhead dusk framing of coastal table settings with soft amber glow.",
+                ),
+                (
+                    "من نسيم العصر حتى أول نجوم المساء، لحظة الغروب في انستا باي تستحق أن تعيشها ببطء.",
+                    "From late-afternoon sea breeze to the first evening lanterns, golden hour at Insta Bay is best enjoyed slowly.",
+                    "Sunrise or sunset by the Red Sea—which hour do you prefer?",
+                    "Wide horizon silhouette looking out over calm amber Red Sea water.",
+                ),
+            ],
+            "local": [
+                (
+                    "ماذا تحضر معك لعطلة هادئة لمدة ليلتين في الغردقة؟ واقي شمس آمن للشعاب، ملابس كتان خفيفة، وطبقات مريحة لنسيم المساء.",
+                    "Packing for two calm nights in Hurghada? Bring reef-safe sunscreen, breathable linen, and a light layer for evening sea breezes.",
+                    "Save this checklist before you pack for Hurghada.",
+                    "Flat-lay of linen shirt, straw hat, and reef-safe sunscreen on warm sand.",
+                ),
+                (
+                    "أفضل إيقاع لعطلة قصيرة في الغردقة: سباحة صباحية، قيلولة في الظل، ثم عشاء على الشاطئ مع الغروب.",
+                    "A simple rhythm for 48 hours in Hurghada: early reef swim, shaded afternoon reset, and sunset dinner steps from the water.",
+                    "Save this mini itinerary for your Red Sea trip.",
+                    "Candid shoreline walking shot with warm morning clarity.",
+                ),
+                (
+                    "من القاهرة أو الرياض أو أوروبا، طريقك إلى هدوء البحر الأحمر أقرب مما تتخيل. الغردقة تستقبلك بالشمس والبحر طوال العام.",
+                    "Year-round warmth and direct coastal calm make Hurghada an effortless reset whether you arrive for a weekend or a full week.",
+                    "Tell us which season you love visiting the Red Sea.",
+                    "Wide sunlit bay shot capturing clear turquoise shallows and open sky.",
+                ),
+            ],
+        }
+        pillar_key, variant = self._pick_variant(prompt)
+        ar, en, cta, brief = templates[pillar_key][variant]
         return {
-            "arabic_caption": (
-                "في انستا باي، صباح البحر الأحمر يبدأ بهدوء حقيقي. "
-                "مياه فيروزية صافية على بُعد خطوات من غرفتك، ونسيم هادئ يجدد طاقتك قبل زحام اليوم. "
-                "احفظ هذا المنشور لرحلتك القادمة إلى الغردقة."
-            ),
-            "english_caption": (
-                "Mornings at Insta Bay move at the pace of the Red Sea. "
-                "Clear turquoise shallows sit steps from your terrace, inviting an unhurried swim before the shoreline wakes. "
-                "Save this post for your next Hurghada escape."
-            ),
+            "arabic_caption": ar,
+            "english_caption": en,
             "hashtags": [
                 "#InstaBayHurghada",
                 "#InstaBayRedSea",
@@ -337,11 +426,9 @@ class OfflineDemoLLMClient:
                 "#البحر_الأحمر",
                 "#انستا_باي",
             ],
-            "cta": "Save this post for your next Hurghada escape.",
-            "visual_brief": (
-                "Natural morning light over turquoise Red Sea shallows with warm limestone cabana framing in the foreground."
-            ),
-            "content_objective": "Drive saves and build calm coastal sanctuary recall.",
+            "cta": cta,
+            "visual_brief": brief,
+            "content_objective": f"Offline demo ({pillar_key} variant {variant + 1}): drive saves and recall.",
             "target_audience": "Egyptian Domestic Travelers",
         }
 
@@ -395,27 +482,15 @@ class OfflineDemoLLMClient:
         return base
 
     def _build_demo_evaluation(self) -> dict[str, Any]:
-        """Return a structured 1-5 evaluation result."""
+        """Return explicit unscored status in offline demo mode — never fake numeric scores."""
         return {
-            "scores": {
-                "brand_consistency": 4.5,
-                "arabic_fluency": 4.5,
-                "english_quality": 4.5,
-                "audience_relevance": 4.2,
-                "creativity": 4.0,
-                "cta_relevance": 4.5,
-            },
-            "score_explanations": {
-                "brand_consistency": "Reflects calm, relaxed-luxury Red Sea positioning without hype.",
-                "arabic_fluency": "Natural Egyptian hospitality phrasing rather than literal translation.",
-                "english_quality": "Editorial, sensory, and concise.",
-                "audience_relevance": "Directly addresses coastal calm and practical Hurghada planning.",
-                "creativity": "Strong morning-to-reef sensory framing.",
-                "cta_relevance": "Clear, low-pressure save CTA aligned with pillar objective.",
-            },
+            "evaluated": False,
+            "status": "not evaluated (offline)",
+            "scores": None,
+            "score_explanations": {},
             "detected_problems": [],
             "suggested_improvements": [],
-            "recommendation": "pass",
+            "recommendation": "not_evaluated",
         }
 
     def _build_demo_revision(self, prompt: str) -> dict[str, Any]:

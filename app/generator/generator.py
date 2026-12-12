@@ -58,10 +58,16 @@ class ContentGenerator:
             + brand.hashtag_strategy.arabic_tags
         )
 
+        segment_register = brand.language_guidelines.arabic_register
+        for seg in brand.audience_segments:
+            if seg.name.lower() == calendar_item.target_audience.lower():
+                segment_register = seg.arabic_register
+                break
+
         prompt = template.format(
             positioning=brand.positioning,
             tone_of_voice="; ".join(brand.tone_of_voice),
-            arabic_register=brand.language_guidelines.arabic_register,
+            arabic_register=segment_register,
             english_register=brand.language_guidelines.english_register,
             translation_policy=brand.language_guidelines.translation_policy,
             preferred_vocabulary=", ".join(brand.preferred_vocabulary),

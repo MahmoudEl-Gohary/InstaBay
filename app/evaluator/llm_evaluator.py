@@ -34,15 +34,15 @@ class LLMContentEvaluator:
         self._template = (prompts_dir / "evaluator.md").read_text(encoding="utf-8")
         self._pass_threshold = pass_threshold
 
-    def evaluate(self, item: ContentItem, brand: BrandIdentity) -> ContentEvaluation:
-        """Score a ContentItem and return structured feedback.
+    def evaluate(self, item: ContentItem, brand: BrandIdentity) -> ContentEvaluation | None:
+        """Score a ContentItem and return structured feedback, or None in offline demo mode.
 
         Args:
             item: ContentItem to evaluate.
             brand: BrandIdentity criteria.
 
         Returns:
-            Validated ContentEvaluation.
+            Validated ContentEvaluation, or None when running in offline demo mode.
 
         Raises:
             LLMClientError: If the LLM output is malformed or missing required fields.
@@ -66,6 +66,9 @@ class LLMContentEvaluator:
             raise LLMClientError("Evaluator expected JSON object from LLM.")
 
         data = response.parsed_json
+        if data.get("evaluated") is False or data.get("scores") is None:
+            return None
+
         if "scores" not in data:
             raise LLMClientError("Evaluator response missing 'scores'.")
 

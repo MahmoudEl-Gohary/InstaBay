@@ -13,9 +13,18 @@ from app.schemas.evaluation import ValidationResult
 _ARABIC_PATTERN = re.compile(r"[\u0600-\u06FF]")
 _ENGLISH_PATTERN = re.compile(r"[A-Za-z]")
 _UNVERIFIED_OFFER_PATTERN = re.compile(
-    r"(\b\d{1,3}%\s*off\b|\bfree\s+flight|\bguaranteed\s+lowest|\$\s*\d+)",
+    r"(\b\d{1,3}%\s*off\b|\bfree\s+flight|\bguaranteed\s+lowest|\$\s*\d+|خصم\s*\d+%)",
     re.IGNORECASE,
 )
+_ARABIC_AVOID_PHRASES = (
+    "أرخص",
+    "الأفضل في العالم",
+    "تذكرة مجانية",
+    "احجز الآن أو ستفوتك الفرصة للأبد",
+    "أقل سعر مضمون",
+)
+_MAX_CAPTION_CHARS = 2200
+_MIN_CAPTION_WARN_CHARS = 20
 
 
 class ContentValidator:
@@ -42,11 +51,19 @@ class ContentValidator:
             errors.append("Arabic caption is empty.")
         elif not _ARABIC_PATTERN.search(ar_text):
             errors.append("Arabic caption does not contain Arabic script.")
+        elif len(ar_text) > _MAX_CAPTION_CHARS:
+            errors.append(f"Arabic caption exceeds Instagram limit ({len(ar_text)} > {_MAX_CAPTION_CHARS} chars).")
+        elif len(ar_text) < _MIN_CAPTION_WARN_CHARS:
+            warnings.append(f"Arabic caption is very short ({len(ar_text)} chars).")
 
         if not en_text:
             errors.append("English caption is empty.")
         elif not _ENGLISH_PATTERN.search(en_text):
             errors.append("English caption does not contain English text.")
+        elif len(en_text) > _MAX_CAPTION_CHARS:
+            errors.append(f"English caption exceeds Instagram limit ({len(en_text)} > {_MAX_CAPTION_CHARS} chars).")
+        elif len(en_text) < _MIN_CAPTION_WARN_CHARS:
+            warnings.append(f"English caption is very short ({len(en_text)} chars).")
 
         if not post.cta.strip():
             errors.append("Call to action (CTA) is missing.")
@@ -69,6 +86,10 @@ class ContentValidator:
             if forbidden.lower() in combined_text:
                 errors.append(f"Prohibited phrase or claim detected: '{forbidden}'.")
 
+        for ar_forbidden in _ARABIC_AVOID_PHRASES:
+            if ar_forbidden in ar_text:
+                errors.append(f"Prohibited Arabic phrase or claim detected: '{ar_forbidden}'.")
+
         if _UNVERIFIED_OFFER_PATTERN.search(combined_text):
             errors.append("Unsupported pricing or promotional claim detected.")
 
@@ -79,8 +100,34 @@ class ContentValidator:
             warnings=warnings,
         )
 
+    def find_campaign_duplicates(self, items: list[ContentItem]) -> dict[str, list[str]]:
+        """Detect duplicate Arabic or English captions across a single campaign.
+
+        Returns:
+            Mapping of content_id -> list of duplicate error messages.
+        """
+        ar_seen: dict[str, str] = {}
+        en_seen: dict[str, str] = {}
+        duplicates: dict[str, list[str]] = {}
+        for item in items:
+            ar_key = " ".join(item.post.arabic_caption.lower().split())
+            en_key = " ".join(item.post.english_caption.lower().split())
+            if ar_key in ar_seen:
+                duplicates.setdefault(item.content_id, []).append(
+                    f"Duplicate Arabic caption matches {ar_seen[ar_key]}."
+                )
+            else:
+                ar_seen[ar_key] = item.content_id
+            if en_key in en_seen:
+                duplicates.setdefault(item.content_id, []).append(
+                    f"Duplicate English caption matches {en_seen[en_key]}."
+                )
+            else:
+                en_seen[en_key] = item.content_id
+        return duplicates
+
     def _validate_reel(self, item: ContentItem, errors: list[str]) -> None:
-        """Validate Reel storyboard completeness and scene ordering."""
+        """Validate Reel storyboard completeness, scene ordering, and duration sum."""
         sb = item.reel_storyboard
         if sb is None:
             errors.append("Reel format requires a reel_storyboard.")
@@ -95,6 +142,13 @@ class ContentValidator:
         actual_nums = [scene.scene_number for scene in sb.scenes]
         if actual_nums != expected_nums:
             errors.append(f"Reel scene numbers must be sequential {expected_nums}, got {actual_nums}.")
+
+        total_scene_seconds = sum(scene.duration_seconds for scene in sb.scenes)
+        if abs(total_scene_seconds - sb.suggested_duration_seconds) > 1:
+            errors.append(
+                f"Reel duration mismatch: declared {sb.suggested_duration_seconds}s vs "
+                f"sum of scenes {total_scene_seconds}s (tolerance +/-1s)."
+            )
 
         for scene in sb.scenes:
             if not _ARABIC_PATTERN.search(scene.arabic_voiceover):
