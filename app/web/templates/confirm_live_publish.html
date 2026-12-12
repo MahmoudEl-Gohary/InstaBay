@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Confirm Live Publish{% endblock %}
+{% block crumbs %}<strong>Confirm live publish</strong>{% endblock %}
 {% block content %}
-<h1>Confirm live Instagram publish</h1>
-<div class="callout callout-bad" role="alert">
-    <strong>Warning:</strong> this will publish to a live Instagram Business account via the Meta Graph API. Posts cannot be edited through the API after publishing.
+<div class="page-head"><div><h1>Confirm live Instagram publish</h1></div></div>
+<div class="callout callout-bad" role="alert">{{ icon("alert") }}
+    <div><strong>Warning:</strong> this will publish to a live Instagram Business account via the Meta Graph API. Posts cannot be edited through the API after publishing.</div>
 </div>
-<div class="card">
+<div class="card" style="max-width: 820px;">
     {% if item %}
     <dl class="kv">
         <dt>Day</dt><dd>{{ item.day_number }} · {{ item.scheduled_at or "-" }}</dd>
@@ -36,7 +38,7 @@
     <div class="row" style="margin-top: 16px;">
         <form method="post" action="{{ action }}" class="inline-form">
             <input type="hidden" name="confirmed_live" value="1">
-            <button type="submit" class="btn-danger">Confirm and publish live</button>
+            <button type="submit" class="btn-solid-danger">{{ icon("send", 15) }} Confirm and publish live</button>
         </form>
         <a class="btn" href="{{ back }}">Cancel</a>
     </div>

@@ -1,10 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Generating — {{ ctx_campaign.name if ctx_campaign else job.job_id }}{% endblock %}
+{% block crumbs %}<a href="/campaigns">Campaigns</a> / <strong>Generation</strong>{% endblock %}
 {% block content %}
-<h1>{% if is_terminal %}Generation finished{% else %}Generating your campaign&hellip;{% endif %}</h1>
-<p class="muted">
-    {% if is_live %}Each slot: generate &rarr; validate &rarr; score by judge <code>{{ judge_model }}</code> &rarr; one automatic rewrite if below threshold. Free-tier pacing applies, so expect ~10–20 s per slot.{% else %}Offline demo: template copy, no judge scoring.{% endif %}
-    This page updates every 2 seconds.
-</p>
+<div class="page-head">
+    <div>
+        <h1>{% if is_terminal %}Generation finished{% else %}Generating your campaign&hellip;{% endif %}</h1>
+        <p>{% if is_live %}Each day: generate &rarr; validate &rarr; score by independent judge <code>{{ judge_model }}</code> &rarr; one automatic rewrite if below threshold. Free-tier pacing: ~10–20 s per day.{% else %}Offline demo: template copy, no judge scoring.{% endif %}
+        {% if not is_terminal %}You can leave this page — the job keeps running.{% endif %}</p>
+    </div>
+</div>
 {% include "_job_status.html" %}
 {% endblock %}

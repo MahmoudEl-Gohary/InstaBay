@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+{% from "_icons.html" import icon %}
 <html lang="en">
 <head>
     <meta charset="utf-8">
@@ -9,78 +10,124 @@
 </head>
 <body>
 {% set cur_path = request.url.path if request else "/" %}
-<div class="container">
-    <nav class="top-nav" aria-label="Main navigation">
-        <a href="/" class="brand-link">{{ brand_name|default("Insta Bay") }}</a>
-        <a href="/" {% if cur_path == "/" %}aria-current="page"{% endif %}>Home</a>
-        <a href="/campaigns" {% if cur_path.startswith("/campaigns") or cur_path.startswith("/jobs") or cur_path.startswith("/content") %}aria-current="page"{% endif %}>Dashboard</a>
-        <a href="/brand" {% if cur_path.startswith("/brand") %}aria-current="page"{% endif %}>Brand</a>
-        <a href="/media" {% if cur_path.startswith("/media") %}aria-current="page"{% endif %}>Media</a>
-        <a href="/benchmarks" {% if cur_path.startswith("/benchmarks") %}aria-current="page"{% endif %}>Benchmarks</a>
-        <a href="/activity" {% if cur_path.startswith("/activity") %}aria-current="page"{% endif %}>Activity</a>
-        <a href="/settings" {% if cur_path.startswith("/settings") %}aria-current="page"{% endif %}>Settings</a>
-        <a href="/campaigns/new" class="btn btn-primary nav-cta">+ New campaign</a>
-    </nav>
+{% set in_campaign = campaign_scope|default(false) %}
 
-    {% if ctx_campaign %}
-    <div class="context-bar">
-        <span class="muted">Working on</span>
-        <a href="/campaigns/{{ ctx_campaign.campaign_id }}"><strong>{{ ctx_campaign.name }}</strong></a>
-        {% if all_campaigns|length > 1 %}
-        <details class="nav-more">
-            <summary>Switch campaign</summary>
-            <div class="nav-more-menu">
-                {% for c in all_campaigns %}
-                <a href="/campaigns/{{ c.campaign_id }}" {% if c.campaign_id == ctx_campaign.campaign_id %}aria-current="page"{% endif %}>{{ c.name }}</a>
-                {% endfor %}
-                <a href="/campaigns">Dashboard &amp; all campaigns &rarr;</a>
-            </div>
-        </details>
-        {% endif %}
-    </div>
-    {% endif %}
+{% macro nav_links() -%}
+<nav class="nav-group" aria-label="Workspace">
+    <span class="nav-group-label">Workspace</span>
+    <a class="nav-link" href="/" {% if cur_path == "/" %}aria-current="page"{% endif %}>{{ icon("home") }} Overview</a>
+    <a class="nav-link" href="/campaigns" {% if cur_path.startswith("/campaigns") or cur_path.startswith("/jobs") or cur_path.startswith("/content") or cur_path.startswith("/dashboard") %}aria-current="page"{% endif %}>{{ icon("campaigns") }} Campaigns
+        {% if ctx_progress and ctx_progress.pending %}<span class="nav-count" title="Items waiting for review in {{ ctx_campaign.name }}">{{ ctx_progress.pending }}</span>{% endif %}</a>
+    <a class="nav-link" href="/brand" {% if cur_path.startswith("/brand") %}aria-current="page"{% endif %}>{{ icon("brand") }} Brand</a>
+    <a class="nav-link" href="/media" {% if cur_path.startswith("/media") %}aria-current="page"{% endif %}>{{ icon("media") }} Media library</a>
+</nav>
+<nav class="nav-group" aria-label="System">
+    <span class="nav-group-label">System</span>
+    <a class="nav-link" href="/benchmarks" {% if cur_path.startswith("/benchmarks") %}aria-current="page"{% endif %}>{{ icon("chart") }} Benchmarks</a>
+    <a class="nav-link" href="/activity" {% if cur_path.startswith("/activity") %}aria-current="page"{% endif %}>{{ icon("activity") }} Activity log</a>
+    <a class="nav-link" href="/settings" {% if cur_path.startswith("/settings") %}aria-current="page"{% endif %}>{{ icon("settings") }} Settings</a>
+</nav>
+{%- endmacro %}
 
-    <ol class="step-bar{% if current_step|default(0) == 0 %} step-bar--compact{% endif %}" aria-label="Workflow steps">
-        {% for s in steps|default([]) %}
-        <li class="{% if s.current %}step-current{% elif s.done %}step-done{% else %}step-future{% endif %}" {% if s.current %}aria-current="step"{% endif %}>
-            <span class="step-num">{% if s.done and not s.current %}&#10003;{% else %}{{ s.num }}{% endif %}</span>
-            {% if s.url and not s.current %}
-            <a href="{{ s.url }}">{{ s.label }}</a>
-            {% else %}
-            <span class="step-label">{{ s.label }}</span>
-            {% endif %}
-        </li>
-        {% if not loop.last %}<li class="step-sep" aria-hidden="true">&rsaquo;</li>{% endif %}
-        {% endfor %}
-    </ol>
-
-    <div class="status-line" role="status">
-        <span class="chip">LLM: {{ llm_label|default("Offline demo") }}</span>
-        {% if publishing_mode == "live" %}
-        <span class="badge badge-bad">Publishing: LIVE to Instagram</span>
+{% macro step_bar(mini=false) -%}
+<ol class="step-bar{% if mini %} step-bar--mini{% endif %}" aria-label="Workflow steps">
+    {% for s in steps|default([]) %}{% if s.num > 1 %}
+    <li class="{% if s.current %}step-current{% elif s.done %}step-done{% else %}step-future{% endif %}{% if s.next %} step-next{% endif %}" {% if s.current %}aria-current="step"{% endif %}>
+        {% if s.url and not s.current %}
+        <a href="{{ s.url }}"><span class="step-num">{% if s.done %}&#10003;{% else %}{{ s.num - 1 }}{% endif %}</span>{{ s.label }}{% if s.count %} <span class="step-count{% if s.count_tone == 'info' %} is-info{% endif %}">{{ s.count }}</span>{% endif %}</a>
         {% else %}
-        <span class="chip">Publishing: dry run</span>
+        <span class="step-label"><span class="step-num">{% if s.done and not s.current %}&#10003;{% else %}{{ s.num - 1 }}{% endif %}</span>{{ s.label }}{% if s.count %} <span class="step-count{% if s.count_tone == 'info' %} is-info{% endif %}">{{ s.count }}</span>{% endif %}</span>
         {% endif %}
-        {% if status_line %}<span class="chip">{{ status_line }}</span>{% endif %}
+    </li>
+    {% endif %}{% endfor %}
+</ol>
+{%- endmacro %}
+
+<div class="app">
+    <aside class="sidebar">
+        <a href="/" class="logo"><span class="logo-mark">{{ icon("wave", 18, 2) }}</span><span>{{ brand_name|default("Insta Bay") }}<small>Marketing engine</small></span></a>
+        <a href="/campaigns/new" class="btn btn-primary side-cta">{{ icon("plus", 16, 2.2) }} New campaign</a>
+        {{ nav_links() }}
+
+        {% if not in_campaign %}
+        <div class="side-card">
+            {% if ctx_campaign %}
+            <span class="muted" style="color:#8ea3ba;">Latest campaign</span>
+            <a class="side-card-title" href="/campaigns/{{ ctx_campaign.campaign_id }}">{{ ctx_campaign.name }}</a>
+            {% else %}
+            <span class="side-card-title">Getting started</span>
+            <span>Review the brand, then plan your first campaign.</span>
+            {% endif %}
+            {{ step_bar(mini=true) }}
+        </div>
+        {% endif %}
+
+        <div class="side-foot">Human-approved · bilingual AR/EN<br><a href="/docs">API docs</a></div>
+    </aside>
+
+    <div class="main-col">
+        <header class="topbar">
+            <details class="mobile-nav">
+                <summary>{{ icon("menu") }} <span class="sr-only">Menu</span>{{ brand_name|default("Insta Bay") }}</summary>
+                <div class="mobile-nav-panel">
+                    <a href="/campaigns/new" class="btn btn-primary side-cta">{{ icon("plus", 16, 2.2) }} New campaign</a>
+                    {{ nav_links() }}
+                </div>
+            </details>
+            <div class="crumbs">
+                {% block crumbs %}{% endblock %}
+            </div>
+            <div class="status-line" role="status">
+                {% if is_offline_mode %}
+                <span class="env-pill" title="No GEMINI_API_KEY: template copy, not scored"><span class="dot"></span><span class="label-long">LLM: </span>{{ llm_label|default("Offline demo") }}</span>
+                {% else %}
+                <span class="env-pill is-live" title="Generator and independent judge are live"><span class="dot"></span><span class="label-long">LLM: </span>{{ llm_label|default("Live") }}</span>
+                {% endif %}
+                {% if publishing_mode == "live" %}
+                <span class="env-pill is-danger"><span class="dot"></span><span class="label-long">Publishing: </span>LIVE to Instagram</span>
+                {% else %}
+                <span class="env-pill" title="Every gate is enforced; nothing leaves this machine"><span class="dot"></span><span class="label-long">Publishing: </span>dry run</span>
+                {% endif %}
+                {% if status_line %}<span class="env-pill">{{ status_line }}</span>{% endif %}
+            </div>
+        </header>
+
+        {% if in_campaign %}
+        <section class="campaign-head" aria-label="Campaign">
+            <div class="campaign-head-title">
+                <span class="eyebrow" style="margin:0;">Campaign</span>
+                <h2><a href="/campaigns/{{ ctx_campaign.campaign_id }}" style="color:inherit;">{{ ctx_campaign.name }}</a></h2>
+                {% if all_campaigns|length > 1 %}
+                <details class="campaign-switch">
+                    <summary>Switch &#9662;</summary>
+                    <div class="campaign-switch-menu">
+                        {% for c in all_campaigns %}
+                        <a href="/campaigns/{{ c.campaign_id }}" {% if c.campaign_id == ctx_campaign.campaign_id %}aria-current="page"{% endif %}>{{ c.name }}</a>
+                        {% endfor %}
+                        <a href="/campaigns" style="border-top:1px solid var(--line); margin-top:4px; padding-top:8px;">All campaigns &rarr;</a>
+                    </div>
+                </details>
+                {% endif %}
+            </div>
+            {{ step_bar() }}
+        </section>
+        {% endif %}
+
+        <main class="page">
+            <div class="flash-stack">
+            {% if flash_error %}
+            <div class="callout callout-bad" role="alert">{{ icon("alert") }}<div><span class="error-text">Error:</span> {{ flash_error }}</div></div>
+            {% endif %}
+            {% if flash_ok %}
+            <div class="callout callout-ok" role="status">{{ icon("check-circle") }}<div><span class="ok-text">Done:</span> {{ flash_ok }}</div></div>
+            {% endif %}
+            {% if show_offline_banner %}
+            <div class="callout" role="note">{{ icon("info") }}<div>Offline demo: content comes from templates and is not scored by an LLM judge. Add <code>GEMINI_API_KEY</code> to <code>.env</code> for live generation.</div></div>
+            {% endif %}
+            </div>
+            {% block content %}{% endblock %}
+        </main>
     </div>
-
-    {% if show_offline_banner %}
-    <div class="callout" role="note">
-        Offline demo: content comes from templates and is not scored by an LLM judge. Add <code>GEMINI_API_KEY</code> to <code>.env</code> for live generation.
-    </div>
-    {% endif %}
-
-    {% if flash_error %}
-    <div class="callout callout-bad" role="alert"><span class="error-text">Error:</span> {{ flash_error }}</div>
-    {% endif %}
-
-    {% if flash_ok %}
-    <div class="callout callout-ok" role="status"><span class="ok-text">Done:</span> {{ flash_ok }}</div>
-    {% endif %}
-
-    <main>
-        {% block content %}{% endblock %}
-    </main>
 </div>
 </body>
 </html>

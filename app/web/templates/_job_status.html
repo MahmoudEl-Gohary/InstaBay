@@ -1,21 +1,24 @@
 {% from "_macros.html" import badge with context %}
+{% from "_icons.html" import icon %}
 <div id="job-status-panel"
      {% if not is_terminal %}hx-get="/jobs/{{ job.job_id }}/partial" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
     <div class="card">
-        <div class="row" style="justify-content: space-between;">
+        <div class="row-between">
+            <div>
+                <div class="big-number">{{ job.done }}<span class="muted" style="font-size: 18px;"> / {{ job.total }}</span></div>
+                <div class="muted">posts done</div>
+            </div>
             <div class="row">
                 {{ badge(job.status.value) }}
-                <strong>{{ job.done }} of {{ job.total }} items done</strong>
                 {% if job.failed > 0 %}<span class="badge badge-bad">{{ job.failed }} failed</span>{% endif %}
             </div>
-            <span class="muted">Tokens: {{ job.tokens }} · Est. PAYG ${{ "%.4f"|format(job.cost_usd) }}</span>
         </div>
+        <progress class="progress" value="{{ job.done }}" max="{{ job.total if job.total > 0 else 1 }}" style="margin-top: 14px;" aria-label="Generation progress"></progress>
         {% if job.error %}<p class="error-text" style="margin-top: 8px;">{{ job.error }}</p>{% endif %}
-        <progress class="progress" value="{{ job.done }}" max="{{ job.total if job.total > 0 else 1 }}" style="margin-top: 10px;"></progress>
         {% if is_terminal and job.done > 0 %}
-        <div class="row" style="margin-top: 12px;">
-            <a class="btn btn-primary" href="/campaigns/{{ job.campaign_id }}/review" style="padding: 9px 18px; font-size: 15px;">Review {{ job.done }} item(s) &rarr;</a>
-            <span class="muted">Next step: approve what you like — nothing is published without approval.</span>
+        <div class="row" style="margin-top: 16px;">
+            <a class="btn btn-primary btn-lg" href="/campaigns/{{ job.campaign_id }}/review">Review {{ job.done }} item(s) {{ icon("arrow-right", 16, 2.2) }}</a>
+            <span class="muted">Next: approve what you like — nothing is published without approval.</span>
         </div>
         {% endif %}
     </div>
@@ -23,20 +26,19 @@
     <div class="table-wrap">
         <table>
             <thead>
-                <tr><th>Day</th><th>Pillar</th><th>Format</th><th>Stage</th><th>Tokens</th><th>Result</th></tr>
+                <tr><th>Day</th><th>Pillar</th><th>Format</th><th>Stage</th><th>Result</th></tr>
             </thead>
             <tbody>
             {% for ji in job_items %}
                 <tr>
-                    <td>{{ ji.day_number }}</td>
+                    <td class="num"><strong>{{ ji.day_number }}</strong></td>
                     <td>{{ ji.pillar }}</td>
                     <td>{{ ji.content_format.replace("_", " ").title() }}</td>
                     <td>{{ badge(ji.status.value) }}</td>
-                    <td>{{ ji.tokens or "-" }}</td>
                     <td>
                         {% if ji.error %}<span class="error-text" title="{{ ji.error }}">{{ ji.error[:140] }}{% if ji.error|length > 140 %}&hellip;{% endif %}</span>
-                        {% elif ji.content_id %}<a href="/content/{{ ji.content_id }}">Open item</a>
-                        {% else %}<span class="muted">-</span>{% endif %}
+                        {% elif ji.content_id %}<a href="/content/{{ ji.content_id }}">Open &rarr;</a>
+                        {% else %}<span class="muted">—</span>{% endif %}
                     </td>
                 </tr>
             {% endfor %}
@@ -47,15 +49,18 @@
     <div class="row" style="margin-top: 12px;">
         {% if not is_terminal %}
         <form method="post" action="/jobs/{{ job.job_id }}/cancel" class="inline-form">
-            <button type="submit" class="btn-danger">Cancel</button>
+            <button type="submit" class="btn-danger">{{ icon("x", 15) }} Cancel</button>
         </form>
         {% endif %}
         {% if job.failed > 0 and is_terminal %}
         <form method="post" action="/jobs/{{ job.job_id }}/retry" class="inline-form">
-            <button type="submit">Retry {{ job.failed }} failed item(s)</button>
+            <button type="submit">{{ icon("refresh", 15) }} Retry {{ job.failed }} failed item(s)</button>
         </form>
         {% endif %}
         <a class="btn" href="/campaigns/{{ job.campaign_id }}">Campaign overview</a>
-        <span class="muted">Job <code>{{ job.job_id }}</code> · started {{ (job.started_at or "-")[:19] }} · finished {{ (job.finished_at or "in progress")[:19] }}</span>
     </div>
+    <details class="plain" style="margin-top: 10px;">
+        <summary class="muted">Technical details</summary>
+        <p class="muted small">Job <code>{{ job.job_id }}</code> · tokens {{ job.tokens }} · est. PAYG ${{ "%.4f"|format(job.cost_usd) }} · started {{ (job.started_at or "-")[:19] }} · finished {{ (job.finished_at or "in progress")[:19] }}</p>
+    </details>
 </div>

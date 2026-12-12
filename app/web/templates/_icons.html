@@ -1,0 +1,46 @@
+{# Inline SVG icon set (stroke icons, inherit currentColor). Decorative: aria-hidden. #}
+{% macro icon(name, size=18, stroke=1.8) -%}
+<svg class="icon" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{{ stroke }}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+{%- if name == "home" -%}<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/>
+{%- elif name == "campaigns" -%}<path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>
+{%- elif name == "brand" or name == "sparkle" -%}<path d="M12 3l2.1 5.9L20 11l-5.9 2.1L12 19l-2.1-5.9L4 11l5.9-2.1Z"/><path d="M19 3v3M17.5 4.5h3"/>
+{%- elif name == "media" or name == "feed_post" -%}<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>
+{%- elif name == "reel" -%}<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m10 8.5 5 3.5-5 3.5Z"/>
+{%- elif name == "carousel" -%}<rect x="6" y="4" width="12" height="16" rx="2"/><path d="M3 7v10M21 7v10"/>
+{%- elif name == "chart" -%}<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M3 20h18"/>
+{%- elif name == "activity" -%}<path d="M3 12h4l3-8 4 16 3-8h4"/>
+{%- elif name == "settings" -%}<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>
+{%- elif name == "plus" -%}<path d="M12 5v14M5 12h14"/>
+{%- elif name == "check" -%}<path d="m5 12.5 4.5 4.5L19 7.5"/>
+{%- elif name == "check-circle" -%}<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16 9.8"/>
+{%- elif name == "x" -%}<path d="M6 6l12 12M18 6 6 18"/>
+{%- elif name == "x-circle" -%}<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/>
+{%- elif name == "alert" -%}<path d="M12 3.5 2.5 20h19Z"/><path d="M12 10v4.5"/><path d="M12 17.5h.01"/>
+{%- elif name == "info" -%}<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8h.01"/>
+{%- elif name == "arrow-right" -%}<path d="M5 12h14M13 6l6 6-6 6"/>
+{%- elif name == "arrow-left" -%}<path d="M19 12H5M11 6l-6 6 6 6"/>
+{%- elif name == "menu" -%}<path d="M4 7h16M4 12h16M4 17h16"/>
+{%- elif name == "send" -%}<path d="M21 3 10 14"/><path d="M21 3 14 21l-4-7-7-4Z"/>
+{%- elif name == "clock" -%}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+{%- elif name == "refresh" -%}<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>
+{%- elif name == "edit" -%}<path d="M4 20h4L19 9l-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>
+{%- elif name == "trash" -%}<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>
+{%- elif name == "upload" -%}<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/>
+{%- elif name == "link" -%}<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>
+{%- elif name == "heart" -%}<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/>
+{%- elif name == "comment" -%}<path d="M4 5h16v11H9l-5 4Z"/>
+{%- elif name == "bookmark" -%}<path d="M6 3h12v18l-6-4-6 4Z"/>
+{%- elif name == "target" -%}<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>
+{%- elif name == "shield" -%}<path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6Z"/><path d="m9 12 2 2 4-4"/>
+{%- elif name == "eye" -%}<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
+{%- elif name == "wave" -%}<path d="M2 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/><path d="M2 19c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/><path d="M12 3v6M9 6l3-3 3 3"/>
+{%- elif name == "download" -%}<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/>
+{%- elif name == "calendar" -%}<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>
+{%- else -%}<circle cx="12" cy="12" r="3"/>
+{%- endif -%}
+</svg>
+{%- endmacro %}
+
+{% macro format_label(fmt) -%}
+<span class="fmt">{{ icon(fmt, 15) }}{{ fmt.replace("_", " ").title() }}</span>
+{%- endmacro %}

@@ -1,46 +1,58 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Settings — Insta Bay{% endblock %}
+{% block crumbs %}<strong>Settings</strong>{% endblock %}
 {% block content %}
-<h1>Settings</h1>
+{% macro set_badge(ok, yes="Set", no="Not set") -%}
+{% if ok %}<span class="badge badge-ok">{{ yes }}</span>{% else %}<span class="badge badge-muted">{{ no }}</span>{% endif %}
+{%- endmacro %}
+<div class="page-head">
+    <div>
+        <h1>Settings</h1>
+        <p>Read-only view of the configuration loaded from <code>.env</code>. Secrets are never shown — only whether they are set.</p>
+    </div>
+</div>
 
-<div class="card">
-    <h2 style="margin-top: 0;">AI model</h2>
-    <dl class="kv">
-        <dt>LLM mode</dt><dd>{{ "Live Gemini available" if settings.is_live_llm_enabled else "Offline demo only" }}</dd>
-        <dt>GEMINI_API_KEY</dt>
-        <dd>{% if settings.is_live_llm_enabled %}<span class="badge badge-ok">Set</span>{% else %}<span class="badge badge-muted">Not set</span>{% endif %}</dd>
-        <dt>Generator model</dt><dd><code>{{ settings.gemini_model }}</code></dd>
-        <dt>Judge model</dt><dd><code>{{ settings.effective_judge_model }}</code> {% if settings.uses_separate_judge %}<span class="badge badge-ok">independent judge</span>{% else %}<span class="badge badge-warn">same as generator (self-judging)</span>{% endif %}</dd>
-        <dt>Pacing</dt><dd>Generator {{ settings.gemini_rpm|int }} RPM · judge {{ settings.judge_rpm|int }} RPM (429 responses honour the server retry delay)</dd>
-        <dt>Cost estimate basis</dt><dd>${{ settings.price_input_per_m_usd }} / 1M input · ${{ settings.price_output_per_m_usd }} / 1M output tokens <span class="muted">(set LLM_PRICE_*_PER_M_USD)</span></dd>
-        <dt>Pass threshold</dt><dd>{{ settings.eval_pass_threshold }}</dd>
-        <dt>Max automatic revisions</dt><dd>{{ settings.max_revisions }}</dd>
-    </dl>
-    <form method="post" action="/settings/test-connection" style="margin-top: 12px;">
-        <button type="submit" class="btn-primary">Test LLM connection</button>
-    </form>
+<div class="grid-2">
+    <div class="card">
+        <div class="row-between">
+            <h2 class="card-title">{{ icon("sparkle") }} AI models</h2>
+            {{ set_badge(settings.is_live_llm_enabled, "Live", "Offline demo") }}
+        </div>
+        <dl class="kv">
+            <dt>GEMINI_API_KEY</dt><dd>{{ set_badge(settings.is_live_llm_enabled) }}</dd>
+            <dt>Generator</dt><dd><code>{{ settings.gemini_model }}</code></dd>
+            <dt>Judge</dt><dd><code>{{ settings.effective_judge_model }}</code> {% if settings.uses_separate_judge %}<span class="badge badge-ok">independent</span>{% else %}<span class="badge badge-warn">same as generator</span>{% endif %}</dd>
+            <dt>Pacing</dt><dd>{{ settings.gemini_rpm|int }} / {{ settings.judge_rpm|int }} RPM <span class="muted">(generator / judge)</span></dd>
+            <dt>Cost basis</dt><dd>${{ settings.price_input_per_m_usd }} in · ${{ settings.price_output_per_m_usd }} out <span class="muted">per 1M tokens</span></dd>
+            <dt>Quality gate</dt><dd>pass ≥ {{ settings.eval_pass_threshold }} · {{ settings.max_revisions }} automatic revision(s)</dd>
+        </dl>
+        <form method="post" action="/settings/test-connection" style="margin-top: 14px;">
+            <button type="submit" class="btn-primary">{{ icon("refresh", 15) }} Test LLM connection</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="row-between">
+            <h2 class="card-title">{{ icon("send") }} Publishing</h2>
+            {% if settings.publishing_mode == "live" %}<span class="badge badge-bad">live</span>{% else %}<span class="badge badge-muted">{{ settings.publishing_mode }}</span>{% endif %}
+        </div>
+        <dl class="kv">
+            <dt>Adapter</dt><dd>{% if live_publishing %}<span class="badge badge-bad">MetaGraphPublisher (live)</span>{% else %}<span class="badge badge-muted">Dry run (MockInstagramPublisher)</span>{% endif %}</dd>
+            <dt>META_ACCESS_TOKEN</dt><dd>{{ set_badge(settings.meta_access_token) }}</dd>
+            <dt>IG_USER_ID</dt><dd>{{ set_badge(settings.ig_user_id) }}</dd>
+            <dt>Graph API</dt><dd><code>{{ settings.meta_graph_version }}</code></dd>
+            <dt>Media</dt><dd>Chosen per post from the <a href="/media">media library</a>. PUBLIC_BASE_URL: {% if settings.public_base_url %}<code>{{ settings.public_base_url }}</code>{% else %}<span class="badge badge-muted">Not set</span>{% endif %}</dd>
+            <dt>24 h publish cap</dt><dd>{{ settings.ig_daily_publish_limit }} <span class="muted">(live mode reads <code>content_publishing_limit</code>)</span></dd>
+        </dl>
+        <p class="muted small" style="margin-bottom:0;">Going live: see <code>docs/GO_LIVE.md</code>.</p>
+    </div>
 </div>
 
 <div class="card">
-    <h2 style="margin-top: 0;">Publishing</h2>
+    <h2 class="card-title">Storage</h2>
     <dl class="kv">
-        <dt>Publishing mode</dt>
-        <dd>{% if settings.publishing_mode == "live" %}<span class="badge badge-bad">live</span>{% else %}<span class="badge badge-muted">{{ settings.publishing_mode }}</span>{% endif %}</dd>
-        <dt>META_ACCESS_TOKEN</dt>
-        <dd>{% if settings.meta_access_token %}<span class="badge badge-ok">Set</span>{% else %}<span class="badge badge-muted">Not set</span>{% endif %}</dd>
-        <dt>IG_USER_ID</dt>
-        <dd>{% if settings.ig_user_id %}<span class="badge badge-ok">Set</span>{% else %}<span class="badge badge-muted">Not set</span>{% endif %}</dd>
-        <dt>Graph API version</dt><dd><code>{{ settings.meta_graph_version }}</code></dd>
-        <dt>Active adapter</dt><dd>{% if live_publishing %}<span class="badge badge-bad">MetaGraphPublisher (live)</span>{% else %}<span class="badge badge-muted">Dry run (MockInstagramPublisher)</span>{% endif %}</dd>
-        <dt>Media</dt><dd>Chosen per post from the <a href="/media">media pool</a>. Uploads are served publicly via <code>PUBLIC_BASE_URL</code>: {% if settings.public_base_url %}<code>{{ settings.public_base_url }}</code>{% else %}<span class="badge badge-muted">Not set</span>{% endif %}</dd>
-        <dt>24 h publish cap</dt><dd>{{ settings.ig_daily_publish_limit }} (live mode reads the real value from <code>content_publishing_limit</code>)</dd>
-    </dl>
-</div>
-
-<div class="card">
-    <h2 style="margin-top: 0;">Storage</h2>
-    <dl class="kv">
-        <dt>Database path</dt><dd><code>{{ settings.database_path }}</code></dd>
+        <dt>Database</dt><dd><code>{{ settings.database_path }}</code></dd>
         <dt>Brand file</dt><dd><code>{{ settings.brand_path }}</code></dd>
     </dl>
 </div>

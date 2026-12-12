@@ -1,97 +1,92 @@
 {% extends "base.html" %}
-{% from "_macros.html" import badge with context %}
+{% from "_macros.html" import badge, stat with context %}
+{% from "_icons.html" import icon, format_label %}
 {% block title %}Publish — {{ campaign.name }}{% endblock %}
+{% block crumbs %}<a href="/campaigns">Campaigns</a> / <a href="/campaigns/{{ campaign.campaign_id }}">{{ campaign.name }}</a> / <strong>Publish</strong>{% endblock %}
 {% block content %}
-<h1>Publish: {{ campaign.name }}</h1>
-<p class="muted">
-    {% if publishing_mode == "live" %}
-    <strong class="error-text">Live mode:</strong> approved items are sent to Instagram via the Graph API after a confirmation step.
-    {% else %}
-    <strong>Dry run:</strong> every gate (approval hash, caption limits, 24 h quota) is enforced and the exact Graph API calls are recorded, but nothing leaves this machine. See <code>docs/GO_LIVE.md</code> to switch to live.
-    {% endif %}
-</p>
+<div class="page-head">
+    <div>
+        <h1>Publish</h1>
+        <p>A post can be sent once it is <strong>approved</strong> and has its <strong>media</strong> chosen.
+        {% if publishing_mode == "live" %}<span class="error-text">Live mode:</span> posts go to Instagram after a confirmation step.
+        {% else %}Dry run: every gate (approval hash, caption limits, 24 h quota) is enforced and the exact Graph API calls are recorded, but nothing leaves this machine.{% endif %}</p>
+    </div>
+    <div class="page-head-actions">
+        <form method="post" action="/campaigns/{{ campaign.campaign_id }}/publish-approved" class="inline-form">
+            <button type="submit" class="btn-primary btn-lg" {% if ready_to_publish_count == 0 %}disabled{% endif %}>
+                {{ icon("send", 16) }} {% if publishing_mode == "live" %}Publish all approved ({{ ready_to_publish_count }}) to Instagram{% else %}Dry-run publish all approved ({{ ready_to_publish_count }}){% endif %}
+            </button>
+        </form>
+    </div>
+</div>
 
 <div class="stat-grid">
-    <div class="stat"><div class="stat-value">{{ ready_to_publish_count }}</div><div class="stat-label">Approved &amp; ready</div></div>
-    <div class="stat {% if published_last_24h >= daily_limit %}stat-bad{% endif %}"><div class="stat-value">{{ published_last_24h }} / {{ daily_limit }}</div><div class="stat-label">API posts in rolling 24 h</div></div>
-    <div class="stat {% if needs_media_count %}stat-warn{% endif %}"><div class="stat-value">{{ needs_media_count }}</div><div class="stat-label">Posts still needing media · <a href="/media">pool: {{ pool_size }}</a></div></div>
-    <div class="stat"><div class="stat-value">{{ "Set" if meta_enabled else "Not set" }}</div><div class="stat-label">Meta credentials · Graph {{ graph_version }}</div></div>
+    {{ stat(ready_to_publish_count, "Ready to send", "ok" if ready_to_publish_count else "") }}
+    <div class="stat {% if needs_media_count %}stat-warn{% endif %}"><div class="stat-value">{{ needs_media_count }}</div><div class="stat-label">Still need media · <a href="/media">library: {{ pool_size }}</a></div></div>
+    <div class="stat {% if published_last_24h >= daily_limit %}stat-bad{% endif %}"><div class="stat-value">{{ published_last_24h }} <span class="muted" style="font-size:15px;">/ {{ daily_limit }}</span></div><div class="stat-label">API posts in rolling 24 h</div></div>
+    <div class="stat {% if meta_enabled %}stat-ok{% endif %}"><div class="stat-value" style="font-size:18px;">{{ "Connected" if meta_enabled else "Not set" }}</div><div class="stat-label">Meta credentials · Graph {{ graph_version }}</div></div>
 </div>
 
-<div class="card row">
-    <form method="post" action="/campaigns/{{ campaign.campaign_id }}/publish-approved" class="inline-form">
-        <button type="submit" class="btn-primary" {% if ready_to_publish_count == 0 %}disabled{% endif %}>
-            {% if publishing_mode == "live" %}Publish all approved ({{ ready_to_publish_count }}) to Instagram{% else %}Dry-run publish all approved ({{ ready_to_publish_count }}){% endif %}
-        </button>
-    </form>
-    {% if ready_to_publish_count == 0 %}<a class="btn" href="/campaigns/{{ campaign.campaign_id }}/review">Approve items first</a>{% endif %}
-    <a class="btn" href="/media">Manage media pool</a>
-    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/results">Next: Results &rarr;</a>
-</div>
+{% if ready_to_publish_count == 0 %}
+<div class="callout">{{ icon("info") }}<div>Nothing is ready to send yet.
+    {% if rows | selectattr("is_approved") | selectattr("unpublished") | list %}Choose media for the approved posts below{% if needs_media_count %} ({{ needs_media_count }} still need it){% endif %}, or <a href="/campaigns/{{ campaign.campaign_id }}/review">approve more items</a>.
+    {% else %}<a href="/campaigns/{{ campaign.campaign_id }}/review">Approve items first</a>, then choose media for each post below.{% endif %}</div></div>
+{% endif %}
 
-<p class="muted">Every post needs its own media before it can be sent: pick the best image(s) or video for each row below. A post is ready once it is approved <em>and</em> its media is chosen.</p>
-
-<div class="table-wrap">
-    <table>
-        <thead>
-            <tr><th>Day</th><th>Scheduled</th><th>Pillar</th><th>Format</th><th>Status</th><th>Media</th><th>Approval</th><th>Last publish result</th><th>Action</th></tr>
-        </thead>
-        <tbody>
-        {% for r in rows %}
-            <tr>
-                <td>{{ r.item.day_number }}</td>
-                <td>{{ r.item.scheduled_at or "-" }}</td>
-                <td>{{ r.item.pillar }}</td>
-                <td>{{ r.item.content_format.value.replace("_", " ").title() }}</td>
-                <td>{{ badge(r.status_label) }}</td>
-                <td>
-                    {% if r.media %}
-                    <div class="media-strip">
-                        {% for a in r.media[:4] %}
-                        <div class="media-strip-item small" title="{{ a.label }}">
-                            {% if a.kind.value == "video" %}<video src="{{ a|media_preview }}" preload="metadata" muted></video>{% else %}<img src="{{ a|media_preview }}" alt="{{ a.label }}" loading="lazy">{% endif %}
-                        </div>
-                        {% endfor %}
-                        {% if r.media|length > 4 %}<span class="muted">+{{ r.media|length - 4 }}</span>{% endif %}
-                    </div>
-                    {% endif %}
-                    {% if r.media_problems and r.unpublished %}<div class="error-text" style="font-size:12px;">{{ r.media_rule }}</div>{% endif %}
-                    {% if r.unpublished %}
-                    <a href="/content/{{ r.item.content_id }}/media" class="btn btn-small">{% if r.media %}Change{% else %}Choose media{% endif %}</a>
-                    {% endif %}
-                </td>
-                <td>
-                    {% if r.is_approved %}<span class="badge badge-ok" title="Approval matches the current content hash">Approved ✓ hash</span>
-                    {% else %}<span class="badge badge-muted">Not approved</span>{% endif %}
-                </td>
-                <td>
-                    {% if r.publishing %}
-                        {{ badge(r.publishing.status.value) }}
-                        {% if r.publishing.media_id %}<div class="muted"><code>{{ r.publishing.media_id }}</code></div>{% endif %}
-                        {% if r.publishing.error_message %}<div class="error-text" style="font-size:12px;">{{ r.publishing.error_message }}</div>{% endif %}
-                        {% if r.publishing.request_plan %}
-                        <details>
-                            <summary class="muted" style="font-size:12px;">Graph API calls ({{ r.publishing.request_plan|length }})</summary>
-                            <pre class="plan">{% for call in r.publishing.request_plan %}{{ call.step }}: {{ call.method }} {{ call.url }}
+<div class="post-list">
+{% for r in rows %}
+    {% set ready = r.is_approved and r.unpublished and not r.media_problems %}
+    <div class="post-row {% if not r.unpublished %}is-done{% endif %}">
+        <div class="post-thumb">
+            {% if r.media %}
+                {% set a = r.media[0] %}
+                {% if a.kind.value == "video" %}<video src="{{ a|media_preview }}" preload="metadata" muted></video>{% else %}<img src="{{ a|media_preview }}" alt="{{ a.label }}" loading="lazy">{% endif %}
+                {% if r.media|length > 1 %}<span class="media-pos">{{ r.media|length }}</span>{% endif %}
+            {% else %}{{ icon(r.item.content_format.value, 22, 1.5) }}{% endif %}
+        </div>
+        <div style="min-width:0;">
+            <div class="row" style="gap: 10px;"><strong>Day {{ r.item.day_number }}</strong>{{ format_label(r.item.content_format.value) }}{{ badge(r.status_label) }}</div>
+            <div class="cell-sub" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ r.item.pillar }} · {{ r.item.scheduled_at or "unscheduled" }}</div>
+        </div>
+        <div class="readiness">
+            {% if r.is_approved %}<span class="is-ok" title="Approval matches the current content hash">{{ icon("check-circle", 15) }} Approved ✓ hash</span>
+            {% else %}<span class="is-muted">{{ icon("clock", 15) }} Not approved</span>{% endif %}
+            {% if not r.media_problems %}<span class="is-ok">{{ icon("check-circle", 15) }} Media chosen ({{ r.media|length }})</span>
+            {% elif r.unpublished %}<span class="is-bad">{{ icon("alert", 15) }} {{ r.media_rule }}</span>{% endif %}
+            {% if r.publishing %}<span>{{ badge(r.publishing.status.value) }}{% if r.publishing.media_id %} <code>{{ r.publishing.media_id }}</code>{% endif %}</span>{% endif %}
+        </div>
+        <div class="post-actions">
+            {% if ready %}
+            <form method="post" action="/content/{{ r.item.content_id }}/publish" class="inline-form">
+                <button type="submit" class="btn-primary btn-small">{{ icon("send", 14) }} {% if publishing_mode == "live" %}Send (live){% else %}Send (dry run){% endif %}</button>
+            </form>
+            {% endif %}
+            {% if r.unpublished %}
+            <a href="/content/{{ r.item.content_id }}/media" class="btn btn-small">{{ icon("media", 14) }} {% if r.media %}Change media{% else %}Choose media{% endif %}</a>
+            {% endif %}
+            {% if not r.is_approved and r.unpublished %}<a href="/content/{{ r.item.content_id }}" class="btn btn-small btn-ghost">Review</a>{% endif %}
+        </div>
+        {% if r.publishing and (r.publishing.error_message or r.publishing.request_plan) %}
+        <div class="post-extra">
+            {% if r.publishing.error_message %}<div class="error-text small">{{ r.publishing.error_message }}</div>{% endif %}
+            {% if r.publishing.request_plan %}
+            <details class="plain">
+                <summary>Graph API calls ({{ r.publishing.request_plan|length }})</summary>
+                <pre class="plan">{% for call in r.publishing.request_plan %}{{ call.step }}: {{ call.method }} {{ call.url }}
 {% for k, v in call.params.items() %}{% if k != "caption" %}    {{ k }}={{ v }}
 {% else %}    caption=({{ v|length }} chars)
 {% endif %}{% endfor %}{% endfor %}</pre>
-                        </details>
-                        {% endif %}
-                    {% else %}<span class="muted">Not published</span>{% endif %}
-                </td>
-                <td>
-                    {% if r.is_approved and r.unpublished and not r.media_problems %}
-                    <form method="post" action="/content/{{ r.item.content_id }}/publish" class="inline-form">
-                        <button type="submit">{% if publishing_mode == "live" %}Send (live){% else %}Send (dry run){% endif %}</button>
-                    </form>
-                    {% else %}
-                    <a href="/content/{{ r.item.content_id }}">Open</a>
-                    {% endif %}
-                </td>
-            </tr>
-        {% endfor %}
-        </tbody>
-    </table>
+            </details>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+{% endfor %}
+</div>
+
+<div class="action-bar">
+    <a class="btn" href="/media">{{ icon("media", 15) }} Manage media library</a>
+    <span class="muted">Live publishing setup: <code>docs/GO_LIVE.md</code></span>
+    <a class="btn ml-auto" href="/campaigns/{{ campaign.campaign_id }}/results">Next: Results {{ icon("arrow-right", 15) }}</a>
 </div>
 {% endblock %}

@@ -91,8 +91,13 @@ def _base_ctx(
     current_step: int,
     campaign_id: str | None = None,
     status_line: str = "",
+    scoped: bool | None = None,
 ) -> dict[str, Any]:
-    """Common template context. Step-bar links point at the campaign being viewed (or the latest)."""
+    """Common template context. Step-bar links point at the campaign being viewed (or the latest).
+
+    ``scoped`` (default: a campaign_id was given) renders the campaign header with stepper tabs;
+    otherwise the step bar is shown compactly in the sidebar as "where the latest campaign is".
+    """
     svc = _svc(request)
     campaigns = svc.repo.list_campaigns()
     ctx_campaign = None
@@ -120,8 +125,23 @@ def _base_ctx(
     else:
         urls = {1: "/brand", 2: "/campaigns/new"}
         done = {1: True}
-    for num, label in enumerate(["Brand", "Campaign", "Generate", "Review", "Publish", "Results", "Improve"], start=1):
-        steps.append({"num": num, "label": label, "url": urls.get(num), "done": bool(done.get(num)), "current": num == current_step})
+    counts: dict[int, tuple[str, str]] = {}
+    if progress is not None:
+        if progress["job_running"]:
+            counts[3] = ("running", "info")
+        if progress["pending"]:
+            counts[4] = (str(progress["pending"]), "warn")
+        if progress["approved"]:
+            counts[5] = (str(progress["approved"]), "warn")
+    next_num = next((n for n in range(2, 8) if not done.get(n)), 0)
+    for num, label in enumerate(["Brand", "Overview", "Generate", "Review", "Publish", "Results", "Improve"], start=1):
+        count, tone = counts.get(num, ("", ""))
+        steps.append({
+            "num": num, "label": label, "url": urls.get(num), "done": bool(done.get(num)),
+            "current": num == current_step, "next": num == next_num, "count": count, "count_tone": tone,
+        })
+    in_scope = (campaign_id is not None) if scoped is None else scoped
+    in_scope = bool(in_scope and ctx_campaign is not None and ctx_campaign.campaign_id == campaign_id)
 
     brand = svc.get_brand()
     return {
@@ -130,6 +150,7 @@ def _base_ctx(
         "steps": steps,
         "ctx_campaign": ctx_campaign,
         "ctx_progress": progress,
+        "campaign_scope": in_scope,
         "all_campaigns": campaigns[:15],
         "campaigns_count": len(campaigns),
         "brand_name": brand.brand_name,
@@ -194,6 +215,7 @@ def home(request: Request) -> HTMLResponse:
             next_label, next_url, step = "Open campaign", f"/campaigns/{cid}", 2
             next_reason = f"Continue working on '{latest.name}'."
 
+    pf = build_portfolio(svc)
     ctx = _base_ctx(request, current_step=0)
     ctx.update(
         {
@@ -202,7 +224,10 @@ def home(request: Request) -> HTMLResponse:
             "next_action_reason": next_reason,
             "next_action_step": step,
             "status_counts": counts,
-            "recent_events": svc.list_audit_events(limit=10),
+            "recent_events": svc.list_audit_events(limit=8),
+            "pf": pf,
+            "recent_cards": pf.cards[:6],
+            "latest_progress": _campaign_progress(svc, campaigns[0].campaign_id) if campaigns else None,
         }
     )
     return templates.TemplateResponse(request, "home.html", ctx)
@@ -451,7 +476,7 @@ def _new_campaign_ctx(
     rec: Any = None,
 ) -> dict[str, Any]:
     brand = svc.get_brand()
-    ctx = _base_ctx(request, current_step=2, campaign_id=form.get("previous_campaign_id") or None)
+    ctx = _base_ctx(request, current_step=2, campaign_id=form.get("previous_campaign_id") or None, scoped=False)
     ctx.update(
         {
             "brand": brand,

@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-12-12 — UI/UX redesign
+
+Reviewed the whole user journey (brand → plan → generate → review → publish → results → improve) and rebuilt the console around one obvious next action per screen, with detail tucked behind progressive disclosure.
+
+### Layout & navigation
+- New app shell: **left sidebar** (Overview, Campaigns, Brand, Media library · Benchmarks, Activity log, Settings) with a primary *New campaign* button, and a pure-HTML mobile menu.
+- **Top bar** with breadcrumbs and always-visible environment pills (LLM live/offline, publishing dry run / LIVE). Replaces the four stacked header rows.
+- **Campaign header** with stepper tabs (Overview → Generate → Review → Publish → Results → Improve), ✓ when done and a count when something needs you (e.g. *Review 7*). Outside a campaign, the sidebar shows where the latest campaign is in the loop.
+
+### Pages
+- **Overview**: hero *next action* + the loop at a glance, KPIs, recent campaign cards with progress meters, status strip, activity timeline.
+- **Campaigns**: a compact management table (stage, progress meter, judge avg, save rate) first; *what works best*, optimizer lineage and the two key charts below; other breakdowns collapsed.
+- **Campaign overview**: the calendar as day cards (format icon, pillar, status, score) instead of a table.
+- **Review a post**: one Instagram-style preview with an **العربية / English** toggle (CSS only, no JS), verdict strip (checks · judge score · approval), judge score bars with reasons on demand, Reel storyboard as a timeline of scene cards, and all fix actions grouped under *Fix or change*.
+- **Publish**: each post is a readiness checklist (approved ✓ hash · media ✓ · sent) with thumbnail and the actions it needs; Graph API plans stay one click away.
+- **Brand**: brand book at a glance (positioning, personality, pillar cards, audiences, guardrails); edit, regenerate and raw JSON are collapsed.
+- **Media library**, **Choose media**, **Results**, **Improve**, **Benchmarks** (now a readable scorecard instead of a raw key dump), **Settings**, **Activity**, confirmation and error pages restyled to match.
+
+### Design system
+- `app/web/static/style.css` rewritten as a token-based design system (navy + one interactive accent, semantic status colours always paired with labels/icons). Plain CSS: no build step, no CDN, works offline and without JavaScript. Still no transitions or animations.
+- Inline SVG icon set (`templates/_icons.html`), format icons for Reel / Carousel / Feed post.
+- Single-series chart bars stay on the validated categorical slot (`#257de0`); the new UI accent is kept out of the charts.
+
+### Docs
+- README restructured for presenting: high-level overview, system-context diagram, user-journey and screen-map diagrams, generation sequence, publish gate, data model and content state machine.
+
 ## 2026-12-12 — Media pool & results source
 
 ### Per-post media (replaces fixed `META_IMAGE_URL` / `META_VIDEO_URL`)

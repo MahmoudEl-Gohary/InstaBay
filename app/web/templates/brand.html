@@ -1,71 +1,85 @@
 {% extends "base.html" %}
+{% from "_charts.html" import mix with context %}
+{% from "_icons.html" import icon %}
 {% block title %}Brand — Insta Bay{% endblock %}
+{% block crumbs %}<strong>Brand</strong>{% endblock %}
 {% block content %}
-<h1>Brand identity: {{ brand.brand_name }}</h1>
-<p class="muted">{{ brand.location }} | Version {{ brand_version }} | Last edited {{ brand_mtime }}</p>
-
-<div class="card">
-    <h2 style="margin-top: 0;">Brand strategist (AI)</h2>
-    <p class="muted">Turns the thin client brief into a full brand identity (voice, pillars, hashtags, cadence). The current brand is backed up before it is replaced; you can edit anything afterwards.</p>
-    <form method="post" action="/brand/generate">
-        <div class="field">
-            <label for="brief">Client brief</label>
-            <textarea id="brief" name="brief" rows="5">{{ brief_text }}</textarea>
-        </div>
-        <div class="row">
-            <button type="submit" {% if not live_llm_available %}disabled title="Needs GEMINI_API_KEY"{% endif %}>Regenerate brand identity from brief</button>
-            <a class="btn btn-primary" href="/campaigns/new">Next: Create campaign &rarr;</a>
-        </div>
-    </form>
+<div class="page-head">
+    <div>
+        <div class="eyebrow">{{ brand.location }} · version {{ brand_version }} · edited {{ brand_mtime }}</div>
+        <h1>{{ brand.brand_name }}</h1>
+        <p>The brand every planner, writer and judge prompt is grounded in. Edit anything; the validator enforces the guardrails.</p>
+    </div>
+    <div class="page-head-actions"><a class="btn btn-primary" href="/campaigns/new">Next: Create campaign {{ icon("arrow-right", 15) }}</a></div>
 </div>
 
 <div class="card">
-    <h2 style="margin-top: 0;">Summary</h2>
+    <p class="quote">{{ brand.positioning }}</p>
+    <div class="grid-2">
+        <div>
+            <div class="eyebrow">Personality</div>
+            <div class="tag-list">{% for t in brand.personality_traits %}<span class="chip">{{ t }}</span>{% endfor %}</div>
+        </div>
+        <div>
+            <div class="eyebrow">Cadence &amp; posting windows</div>
+            <div>{{ brand.posting_cadence }}</div>
+            <div class="tag-list" style="margin-top: 6px;">{% for t in brand.posting_times %}<span class="chip chip-outline">{{ icon("clock", 13) }} {{ t }}</span>{% endfor %}</div>
+        </div>
+    </div>
+</div>
+
+<div class="section-head"><h2>Content pillars</h2><span class="muted">Default share of the calendar</span></div>
+<div class="pillar-cards">
+    {% set pcolors = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"] %}
+    {% for p in brand.content_pillars %}
+    <div class="pillar-card" style="border-top-color: {{ pcolors[loop.index0 % 8] }};">
+        <div class="row-between"><strong>{{ p.name }}</strong><span class="p-share">{{ p.target_share_pct }}%</span></div>
+        <div class="muted small" style="margin-top: 4px;">{{ p.objective }}</div>
+        <p class="small" style="margin-bottom: 0;">{{ p.description }}</p>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="grid-2" style="margin-top: var(--space-4);">
+    <div class="card">
+        <h2 class="card-title">Audiences</h2>
+        <div class="stack">
+        {% for s in brand.audience_segments %}
+            <div>
+                <div class="row-between"><strong>{{ s.name }}</strong><span class="muted small">{{ s.primary_languages | join(" · ") }}</span></div>
+                <div class="muted small">Arabic register: {{ s.arabic_register }}</div>
+                <div class="small">{{ s.key_motivators | join(", ") }}</div>
+            </div>
+        {% endfor %}
+        </div>
+    </div>
+    <div class="card">
+        <h2 class="card-title">Voice &amp; guardrails</h2>
+        <dl class="kv" style="font-size: 13.5px;">
+            <dt>Tone</dt><dd>{{ brand.tone_of_voice | join(" · ") }}</dd>
+            <dt>Arabic</dt><dd>{{ brand.language_guidelines.arabic_register }}</dd>
+            <dt>English</dt><dd>{{ brand.language_guidelines.english_register }}</dd>
+            <dt>Never say</dt><dd><div class="tag-list">{% for w in brand.words_and_claims_to_avoid %}<span class="badge badge-bad no-dot">{{ w }}</span>{% endfor %}</div></dd>
+            <dt>Hashtags</dt><dd><div class="tag-list">{% for t in brand.hashtag_strategy.branded_tags %}<span class="chip">{{ t }}</span>{% endfor %}{% for t in brand.hashtag_strategy.arabic_tags[:3] %}<span class="chip" dir="rtl" lang="ar">{{ t }}</span>{% endfor %}</div><span class="muted small">max {{ brand.hashtag_strategy.max_hashtags_per_post }} per post</span></dd>
+        </dl>
+    </div>
+</div>
+
+<details class="card">
+    <summary>Full brand book <span class="muted" style="font-weight:400;">— mission, vocabulary, visual direction, facts, hashtag system</span></summary>
     <dl class="kv">
-        <dt>Positioning</dt><dd>{{ brand.positioning }}</dd>
         <dt>Mission</dt><dd>{{ brand.mission }}</dd>
-        <dt>Posting cadence</dt><dd>{{ brand.posting_cadence }}</dd>
-        <dt>Posting windows</dt><dd>{{ brand.posting_times | join(", ") }}</dd>
         <dt>Default format mix</dt><dd>{% for k, v in brand.format_mix.items() %}{{ k.replace("_"," ") }} {{ v }}%{% if not loop.last %} · {% endif %}{% endfor %}</dd>
-        <dt>Hashtag system</dt><dd>Branded: {{ brand.hashtag_strategy.branded_tags | join(" ") }}<br>Destination: {{ brand.hashtag_strategy.destination_tags | join(" ") }}<br>Niche: {{ brand.hashtag_strategy.niche_tags | join(" ") }}<br>Arabic: <span dir="rtl" lang="ar">{{ brand.hashtag_strategy.arabic_tags | join(" ") }}</span><br>Max per post: {{ brand.hashtag_strategy.max_hashtags_per_post }}</dd>
+        <dt>Hashtag system</dt><dd>Branded: {{ brand.hashtag_strategy.branded_tags | join(" ") }}<br>Destination: {{ brand.hashtag_strategy.destination_tags | join(" ") }}<br>Niche: {{ brand.hashtag_strategy.niche_tags | join(" ") }}<br>Arabic: <span dir="rtl" lang="ar">{{ brand.hashtag_strategy.arabic_tags | join(" ") }}</span></dd>
         <dt>Visual direction</dt><dd>{% for k, v in brand.visual_direction.items() %}<strong>{{ k|capitalize }}:</strong> {{ v }}<br>{% endfor %}</dd>
-        <dt>Personality</dt><dd>{{ brand.personality_traits | join(", ") }}</dd>
-        <dt>Tone of voice</dt><dd>{{ brand.tone_of_voice | join(" | ") }}</dd>
         <dt>Preferred vocabulary</dt><dd>{{ brand.preferred_vocabulary | join(", ") }}</dd>
-        <dt>Avoid</dt><dd>{{ brand.words_and_claims_to_avoid | join(", ") }}</dd>
         <dt>Factual constraints</dt><dd>{{ brand.factual_constraints | join(" | ") }}</dd>
-        <dt>Arabic register</dt><dd>{{ brand.language_guidelines.arabic_register }}</dd>
-        <dt>English register</dt><dd>{{ brand.language_guidelines.english_register }}</dd>
         <dt>Translation policy</dt><dd>{{ brand.language_guidelines.translation_policy }}</dd>
     </dl>
-</div>
+</details>
 
-<h2>Content pillars</h2>
-<div class="table-wrap">
-    <table>
-        <thead><tr><th>Pillar</th><th>Share</th><th>Objective</th><th>Description</th></tr></thead>
-        <tbody>
-        {% for p in brand.content_pillars %}
-            <tr><td>{{ p.name }}</td><td>{{ p.target_share_pct }}%</td><td>{{ p.objective }}</td><td>{{ p.description }}</td></tr>
-        {% endfor %}
-        </tbody>
-    </table>
-</div>
-
-<h2>Audience segments</h2>
-<div class="table-wrap">
-    <table>
-        <thead><tr><th>Segment</th><th>Languages</th><th>Arabic register</th><th>Motivators</th></tr></thead>
-        <tbody>
-        {% for s in brand.audience_segments %}
-            <tr><td>{{ s.name }}</td><td>{{ s.primary_languages | join(", ") }}</td><td>{{ s.arabic_register }}</td><td>{{ s.key_motivators | join(", ") }}</td></tr>
-        {% endfor %}
-        </tbody>
-    </table>
-</div>
-
-<div class="card">
-    <h2 style="margin-top: 0;">Edit brand fields</h2>
+<details class="card" id="edit">
+    <summary>{{ icon("edit", 16) }} Edit brand fields</summary>
     <form method="post" action="/brand">
         <div class="field">
             <label for="positioning">Positioning</label>
@@ -76,31 +90,48 @@
             <label for="mission">Mission</label>
             <textarea id="mission" name="mission" required>{{ brand.mission }}</textarea>
         </div>
-        <div class="field">
-            <label for="posting_cadence">Posting cadence</label>
-            <input type="text" id="posting_cadence" name="posting_cadence" value="{{ brand.posting_cadence }}" required>
-        </div>
-        <div class="field">
-            <label for="posting_times">Posting windows (comma-separated, e.g. 12:30 EET, 19:30 EET)</label>
-            <input type="text" id="posting_times" name="posting_times" value="{{ brand.posting_times | join(', ') }}">
-            <div class="help">The slot planner alternates between these; the optimizer picks the best one per format.</div>
+        <div class="grid-2">
+            <div class="field">
+                <label for="posting_cadence">Posting cadence</label>
+                <input type="text" id="posting_cadence" name="posting_cadence" value="{{ brand.posting_cadence }}" required>
+            </div>
+            <div class="field">
+                <label for="posting_times">Posting windows (comma-separated)</label>
+                <input type="text" id="posting_times" name="posting_times" value="{{ brand.posting_times | join(', ') }}">
+                <div class="help">e.g. 12:30 EET, 19:30 EET. The optimizer picks the best one per format.</div>
+            </div>
         </div>
         <div class="field">
             <label for="words_to_avoid">Words and claims to avoid (comma-separated)</label>
             <textarea id="words_to_avoid" name="words_to_avoid">{{ brand.words_and_claims_to_avoid | join(", ") }}</textarea>
-            <div class="help">Deterministic validator rejects any content containing these phrases.</div>
+            <div class="help">The deterministic validator rejects any content containing these phrases.</div>
         </div>
-        <div class="field">
-            <label for="arabic_register">Arabic register</label>
-            <textarea id="arabic_register" name="arabic_register" required>{{ brand.language_guidelines.arabic_register }}</textarea>
-        </div>
-        <div class="field">
-            <label for="english_register">English register</label>
-            <textarea id="english_register" name="english_register" required>{{ brand.language_guidelines.english_register }}</textarea>
+        <div class="grid-2">
+            <div class="field">
+                <label for="arabic_register">Arabic register</label>
+                <textarea id="arabic_register" name="arabic_register" required>{{ brand.language_guidelines.arabic_register }}</textarea>
+            </div>
+            <div class="field">
+                <label for="english_register">English register</label>
+                <textarea id="english_register" name="english_register" required>{{ brand.language_guidelines.english_register }}</textarea>
+            </div>
         </div>
         <button type="submit" class="btn-primary">Save brand identity</button>
     </form>
-</div>
+</details>
+
+<details class="card">
+    <summary>{{ icon("sparkle", 16) }} Regenerate from the client brief <span class="muted" style="font-weight:400;">— AI brand strategist</span></summary>
+    <p class="muted small" style="margin-top:0;">Turns the thin client brief into a full brand identity. The current brand is backed up before it is replaced.</p>
+    <form method="post" action="/brand/generate">
+        <div class="field">
+            <label for="brief">Client brief</label>
+            <textarea id="brief" name="brief" rows="5">{{ brief_text }}</textarea>
+        </div>
+        <button type="submit" {% if not live_llm_available %}disabled title="Needs GEMINI_API_KEY"{% endif %}>Regenerate brand identity from brief</button>
+        {% if not live_llm_available %}<span class="muted small">Needs <code>GEMINI_API_KEY</code></span>{% endif %}
+    </form>
+</details>
 
 <details class="card">
     <summary>Raw brand JSON</summary>

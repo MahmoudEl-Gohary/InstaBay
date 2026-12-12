@@ -1,34 +1,93 @@
 {% extends "base.html" %}
 {% from "_macros.html" import badge, empty_state, stat with context %}
 {% from "_charts.html" import hbar, funnel with context %}
-{% block title %}Dashboard — {{ brand_name }}{% endblock %}
+{% from "_icons.html" import icon %}
+{% block title %}Campaigns — {{ brand_name }}{% endblock %}
+{% block crumbs %}<strong>Campaigns</strong>{% endblock %}
 {% block content %}
-<h1>Dashboard</h1>
+<div class="page-head">
+    <div>
+        <h1>Campaigns</h1>
+        <p>Every campaign, where it is in the loop, and what is working across all of them.</p>
+    </div>
+    <div class="page-head-actions"><a class="btn btn-primary" href="/campaigns/new">{{ icon("plus", 16, 2.2) }} New campaign</a></div>
+</div>
 
 {% if not cards %}
-{{ empty_state("No campaigns yet. Create one to generate a bilingual week of posts and Reels.", "New campaign", "/campaigns/new") }}
+{{ empty_state("No campaigns yet. Create one to generate a bilingual week of posts and Reels.", "New campaign", "/campaigns/new", "campaigns") }}
 {% else %}
 
 <div class="stat-grid">
     {{ stat(pf.totals.campaigns, "Campaigns") }}
-    {{ stat(pf.totals.assets, "Assets generated") }}
+    {{ stat(pf.totals.assets, "Posts generated") }}
     {{ stat(pf.totals.pending_review, "Awaiting review", "warn" if pf.totals.pending_review else "") }}
-    {{ stat(pf.totals.published, "Published") }}
+    {{ stat(pf.totals.published, "Published", "info") }}
     {% if pf.overall %}
     {{ stat(pf.overall.average_save_rate ~ "%", "Avg save rate", "ok") }}
     {{ stat(pf.overall.average_engagement_rate ~ "%", "Avg engagement", "info") }}
     {% endif %}
 </div>
 
+<form method="post" action="/campaigns/bulk-delete">
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 36px;"><span class="sr-only">Select</span></th>
+                <th>Campaign</th>
+                <th>Stage</th>
+                <th>Progress</th>
+                <th>Judge avg</th>
+                <th>Save rate</th>
+                <th><span class="sr-only">Actions</span></th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for c in cards %}
+            {% set cid = c.campaign.campaign_id %}
+            <tr>
+                <td><input type="checkbox" name="campaign_ids" value="{{ cid }}" aria-label="Select {{ c.campaign.name }}" {% if c.running_job %}disabled title="Generation running"{% endif %}></td>
+                <td>
+                    <a class="cell-title" href="/campaigns/{{ cid }}">{{ c.campaign.name }}</a>
+                    <div class="cell-sub">{{ c.campaign.created_at.isoformat()[:10] }}{% if c.source_name %} · learned from {{ c.source_name }}{% endif %}{% if c.best_pillar %} · best pillar: {{ c.best_pillar }}{% endif %}</div>
+                </td>
+                <td>{{ badge(c.stage) }}</td>
+                <td style="min-width: 160px;">
+                    {% set total = c.items if c.items else 1 %}
+                    <div class="meter" style="margin: 0 0 4px;" title="{{ c.published }} published, {{ c.approved }} approved of {{ c.items }}">
+                        <span class="m-pub" style="width: {{ (c.published / total * 100)|round(1) }}%"></span>
+                        <span class="m-apr" style="width: {{ ((c.approved - c.published if c.approved > c.published else 0) / total * 100)|round(1) }}%"></span>
+                    </div>
+                    <span class="cell-sub">{{ c.approved }} / {{ c.items }} approved · {{ c.published }} published</span>
+                </td>
+                <td class="num">{% if c.avg_judge is not none %}{{ c.avg_judge }}{% else %}<span class="badge badge-muted no-dot" title="Offline demo, not evaluated">n/a</span>{% endif %}</td>
+                <td class="num">{% if c.save_rate is not none %}<strong>{{ c.save_rate }}%</strong>{% else %}<span class="muted">—</span>{% endif %}</td>
+                <td class="actions">
+                    <a class="btn btn-small" href="/campaigns/{{ cid }}/review">Review</a>
+                    <a class="btn btn-small" href="/campaigns/{{ cid }}/results">Results</a>
+                    <a class="btn btn-small btn-ghost" href="/campaigns/{{ cid }}/delete" title="Delete campaign" style="color: var(--bad);">{{ icon("trash", 15) }}<span class="sr-only">Delete</span></a>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+<div class="bulkbar">
+    <button type="submit" class="btn btn-danger btn-small">{{ icon("trash", 14) }} Delete selected…</button>
+    <span class="muted">You'll see exactly what will be removed before anything is deleted.</span>
+</div>
+</form>
+
 {% if pf.overall %}
-<h2>What works best</h2>
-<p class="muted">Across all {{ pf.overall.total_items }} measured posts. “Best” = highest 2 × save rate + engagement rate, the same objective the optimizer uses.
-{% if "synthetic" in pf.overall.data_sources_present | map(attribute='value') | list %}Dry-run posts are measured by the simulated audience.{% endif %}</p>
+<div class="section-head">
+    <h2>What works best</h2>
+    <span class="muted">{{ pf.overall.total_items }} measured posts{% if "synthetic" in pf.overall.data_sources_present | map(attribute='value') | list %} · includes simulated audience{% endif %}</span>
+</div>
 <div class="highlight-grid">
     {% if pf.best_campaign %}
     <div class="highlight"><div class="k">Best campaign</div>
         <div class="v"><a href="/campaigns/{{ pf.best_campaign.campaign.campaign_id }}/results">{{ pf.best_campaign.campaign.name }}</a></div>
-        <div class="muted">{{ pf.best_campaign.save_rate }}% save · {{ pf.best_campaign.engagement_rate }}% engagement</div></div>
+        <div class="muted">{{ pf.best_campaign.save_rate }}% save · {{ pf.best_campaign.engagement_rate }}% eng</div></div>
     {% endif %}
     {% for b in best %}<div class="highlight"><div class="k">{{ b.title }}</div><div class="v">{{ b.label }}</div><div class="muted">{{ b.detail }}</div></div>{% endfor %}
     {% if pf.best_item %}
@@ -37,10 +96,10 @@
         <div class="muted">{{ pf.best_item.save_rate }}% save · {{ pf.best_item.campaign }}</div></div>
     {% endif %}
 </div>
+<p class="muted">“Best” = highest 2 × save rate + engagement rate — the same objective the optimizer uses.</p>
 
 {% if pf.lineage %}
 <h2>Did the optimizer help?</h2>
-<p class="muted">Each optimized campaign compared with the campaign it learned from.</p>
 <div class="table-wrap">
 <table>
     <thead><tr><th>Learned from</th><th>Optimized campaign</th><th>Save rate</th><th>Engagement</th></tr></thead>
@@ -49,9 +108,9 @@
     <tr>
         <td><a href="/campaigns/{{ l.parent.campaign.campaign_id }}/results">{{ l.parent.campaign.name }}</a></td>
         <td><a href="/campaigns/{{ l.child.campaign.campaign_id }}/results">{{ l.child.campaign.name }}</a></td>
-        <td>{{ l.parent.save_rate }}% → <strong>{{ l.child.save_rate }}%</strong>
+        <td class="num">{{ l.parent.save_rate }}% → <strong>{{ l.child.save_rate }}%</strong>
             <span class="{% if l.save_uplift_pct > 0 %}delta-up{% elif l.save_uplift_pct < 0 %}delta-down{% endif %}">{{ '%+g'|format(l.save_uplift_pct) }}%</span></td>
-        <td>{{ l.parent.engagement_rate }}% → <strong>{{ l.child.engagement_rate }}%</strong>
+        <td class="num">{{ l.parent.engagement_rate }}% → <strong>{{ l.child.engagement_rate }}%</strong>
             <span class="{% if l.eng_uplift_pct > 0 %}delta-up{% elif l.eng_uplift_pct < 0 %}delta-down{% endif %}">{{ '%+g'|format(l.eng_uplift_pct) }}%</span></td>
     </tr>
     {% endfor %}
@@ -60,67 +119,21 @@
 </div>
 {% endif %}
 
-<div class="chart-grid card">
+<div class="card chart-grid">
     {{ hbar(campaign_chart, "Save rate by campaign", "dashed line = all campaigns") }}
     {{ funnel(funnel_steps, "Loop progress (all campaigns)") }}
 </div>
-<div class="chart-grid card">
-    {{ hbar(pillar_chart, "Save rate by content pillar") }}
-    {{ hbar(format_chart, "Save rate by format") }}
-</div>
-<div class="chart-grid card">
-    {{ hbar(hour_chart, "Save rate by format × posting hour") }}
-    {{ hbar(audience_chart, "Engagement rate by audience") }}
-</div>
+<details class="card">
+    <summary>More breakdowns: pillar, format, posting hour, audience</summary>
+    <div class="chart-grid">
+        {{ hbar(pillar_chart, "Save rate by content pillar") }}
+        {{ hbar(format_chart, "Save rate by format") }}
+        {{ hbar(hour_chart, "Save rate by format × posting hour") }}
+        {{ hbar(audience_chart, "Engagement rate by audience") }}
+    </div>
+</details>
 {% else %}
-<div class="callout">No measured posts yet — approve, publish (dry run is fine) and load metrics on a campaign's Results page to unlock charts and “what works best”.</div>
+<div class="callout">{{ icon("info") }}<div>No measured posts yet — approve, publish (dry run is fine) and load metrics on a campaign's Results page to unlock charts and “what works best”.</div></div>
 {% endif %}
-
-<h2>Manage campaigns</h2>
-<form method="post" action="/campaigns/bulk-delete">
-<div class="table-wrap">
-    <table>
-        <thead>
-            <tr>
-                <th><span class="sr-only">Select</span></th>
-                <th>Campaign</th>
-                <th>Stage</th>
-                <th>Created</th>
-                <th>Approved</th>
-                <th>Published</th>
-                <th>Judge avg</th>
-                <th>Save rate</th>
-                <th>Best pillar</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-        {% for c in cards %}
-            <tr>
-                <td><input type="checkbox" name="campaign_ids" value="{{ c.campaign.campaign_id }}" aria-label="Select {{ c.campaign.name }}" {% if c.running_job %}disabled title="Generation running"{% endif %}></td>
-                <td><a href="/campaigns/{{ c.campaign.campaign_id }}"><strong>{{ c.campaign.name }}</strong></a>
-                    {% if c.source_name %}<div class="muted">learned from {{ c.source_name }}</div>{% endif %}</td>
-                <td>{{ badge(c.stage) }}</td>
-                <td>{{ c.campaign.created_at.isoformat()[:10] }}</td>
-                <td>{{ c.approved }} / {{ c.items }}</td>
-                <td>{{ c.published }}</td>
-                <td>{% if c.avg_judge is not none %}{{ c.avg_judge }}{% else %}<span class="badge badge-muted" title="Offline demo, not evaluated">n/a</span>{% endif %}</td>
-                <td>{% if c.save_rate is not none %}<strong>{{ c.save_rate }}%</strong>{% else %}<span class="muted">—</span>{% endif %}</td>
-                <td>{{ c.best_pillar or "—" }}</td>
-                <td class="row">
-                    <a href="/campaigns/{{ c.campaign.campaign_id }}/review">Review</a>
-                    <a href="/campaigns/{{ c.campaign.campaign_id }}/results">Results</a>
-                    <a href="/campaigns/{{ c.campaign.campaign_id }}/delete" class="error-text">Delete</a>
-                </td>
-            </tr>
-        {% endfor %}
-        </tbody>
-    </table>
-</div>
-<div class="bulkbar">
-    <button type="submit" class="btn btn-danger">Delete selected…</button>
-    <span class="muted">You'll see exactly what will be removed before anything is deleted.</span>
-</div>
-</form>
 {% endif %}
 {% endblock %}
