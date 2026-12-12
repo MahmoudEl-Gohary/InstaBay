@@ -26,3 +26,11 @@ All correctness, safety, and UX fixes implemented in the rebuild:
 ## Phase 5 — Benchmarks & Documentation
 - Rebuilt `benchmarks/run_benchmark.py` with `--mode live|offline`, `benchmarks/human_ratings.csv`, hidden ground-truth simulator (`benchmarks/simulator.py`) comparing No Optimizer vs. Rule-Based vs. Thompson Sampling over 20 seeds x 4 rounds, and `benchmarks/uplift.png`.
 - Updated `docs/RESEARCH.md`, `docs/ARCHITECTURE.md`, and `README.md`.
+
+## UI Polish Revamp (7 Phases)
+- Rewrote `app/web/static/style.css` with a centered 1100px layout, semantic status badges, `.kv` definition lists, `.stat-grid`, `.callout` banners, `.table-wrap` responsive scrolling, and zero CSS transitions/animations.
+- Added `app/web/ui_helpers.py` (`status_badge_class`, `humanize_event`, `time_ago`) and `app/web/templates/_macros.html`.
+- Rebuilt `base.html` with primary nav + JS-free `<details>` "More" menu, 7-step `<ol class="step-bar">` stepper, chip status line, and slim offline-demo banner.
+- Rebuilt `/content/{id}` (`review_item.html`) with a 3-card verdict strip, Instagram-style Arabic (RTL 18px+) and English previews, Reel scene cards, collapsed Meta/History/Other-action panels, and a sticky bottom Approve bar.
+- Updated `review_queue.html`, `campaign_overview.html`, `campaigns.html`, `home.html`, `job_progress.html`, `campaign_new.html` (progressive disclosure), `publish.html`, `results.html`, `improve.html`, `activity.html`, `settings.html`, `brand.html`, `benchmarks.html`, and `error.html`.
+- Verified with `tests/unit/test_ui_polish.py` and `tests/unit/test_ui_helpers.py`.
