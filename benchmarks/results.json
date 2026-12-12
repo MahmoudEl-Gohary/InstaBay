@@ -1,17 +1,44 @@
 {
+  "run_timestamp_utc": "20261212T050837Z",
   "llm_mode": "offline_demo",
+  "generator_model": "gemini-3.5-flash-lite",
+  "judge_model": "gemini-3.5-flash-lite",
   "sample_count": 14,
   "is_uplift_simulated": true,
-  "brand_consistency_score_1_to_5": 4.5,
-  "arabic_quality_score_1_to_5": 4.5,
+  "brand_consistency_score_1_to_5": "Offline demo, not evaluated",
+  "brand_consistency_std": "N/A",
+  "arabic_quality_score_1_to_5": "Offline demo, not evaluated",
+  "arabic_quality_std": "N/A",
+  "human_arabic_baseline_mean": 4.47,
   "baseline_save_rate_pct": 2.76,
   "optimized_save_rate_pct": 2.9,
   "save_rate_uplift_pct": 5.07,
   "baseline_engagement_rate_pct": 9.03,
   "optimized_engagement_rate_pct": 9.33,
   "engagement_rate_uplift_pct": 3.32,
-  "avg_latency_ms_per_asset": 0.05,
+  "simulator_20seeds_4rounds": {
+    "no_optimizer": {
+      "mean_uplift_pct": 5.07,
+      "std_pct": 15.27,
+      "ci95_half_width_pct": 6.69
+    },
+    "rule_based": {
+      "mean_uplift_pct": 42.76,
+      "std_pct": 15.03,
+      "ci95_half_width_pct": 6.59
+    },
+    "thompson_bandit": {
+      "mean_uplift_pct": 1.19,
+      "std_pct": 19.37,
+      "ci95_half_width_pct": 8.49
+    }
+  },
+  "latency_p50_ms": 0.06,
+  "latency_p95_ms": 0.12,
   "avg_tokens_per_asset": 0.0,
+  "revision_rate_pct": 0.0,
+  "payg_cost_usd_equivalent": 0.0,
   "autonomy_unattended_pct": 85.7,
-  "human_gate": "Mandatory Approval before Publishing"
+  "human_touches_per_campaign": 7,
+  "share_approved_without_edit_pct": 100.0
 }
