@@ -311,6 +311,31 @@ def add_media(body: AddMediaRequest, request: Request) -> MediaAsset:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+class MediaScanResponse(BaseModel):
+    """Result of POST /api/media/scan."""
+
+    folder: str
+    added: list[MediaAsset]
+    already_in_pool: int
+    ignored: int
+    rejected: list[dict[str, str]]
+    missing_files: list[str]
+
+
+@router.post("/media/scan", response_model=MediaScanResponse)
+def scan_media(request: Request, include_removed: bool = False) -> MediaScanResponse:
+    """Add every JPEG / MP4 / MOV under MEDIA_DIR that is not in the pool yet (used in place, sub-folder = tag)."""
+    rep = _service(request).scan_media_dir(actor="api", include_removed=include_removed)
+    return MediaScanResponse(
+        folder=rep.folder,
+        added=rep.added,
+        already_in_pool=rep.already_in_pool,
+        ignored=rep.ignored,
+        rejected=[{"file": f, "reason": r} for f, r in rep.rejected],
+        missing_files=rep.missing_files,
+    )
+
+
 @router.get("/content/{content_id}/media", response_model=list[MediaAsset])
 def get_content_media(content_id: str, request: Request) -> list[MediaAsset]:
     """Return a post's selected media in publishing order."""

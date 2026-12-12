@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-12 — Media folder scan & public tunnel
+
+- **Scan folder** (Media library, `POST /api/media/scan`): registers every JPEG / MP4 / MOV under `MEDIA_DIR` in place. Sub-folder names become tags, hidden and non-media files are skipped, empty or over-limit files are reported, and library files missing from disk are flagged. Re-scanning is idempotent.
+- Scanned files are marked *imported*: removing one from the library **never deletes the file**, and later scans skip it (tick *Include previously removed* to bring it back). Uploads keep their old behaviour.
+- Local media URLs are percent-encoded, so names with spaces work in previews and in the URL Meta fetches.
+- `scripts/run_public.py`: starts a Cloudflare quick tunnel and the app with `PUBLIC_BASE_URL` set to the tunnel address (`--url` to bring your own tunnel, `--reload` for development).
+- **Remote-access guard**: requests that arrive through a tunnel or proxy can only `GET /media-files/*`; the console, API and docs return a bare 404 (the console has no login). `ALLOW_REMOTE_UI=true` lifts it.
+- Settings: remote-access status and **Test public URL**, which fetches a library file through the tunnel exactly as Instagram will.
+
 ## 2026-12-12 — UI/UX redesign
 
 Reviewed the whole user journey (brand → plan → generate → review → publish → results → improve) and rebuilt the console around one obvious next action per screen, with detail tucked behind progressive disclosure.

@@ -49,6 +49,7 @@ uv run uvicorn app.web.main:app --reload     # → http://127.0.0.1:8000  (API d
 | Benchmark, offline (seconds, $0) | `uv run python benchmarks/run_benchmark.py --mode offline` |
 | Benchmark, live Gemini (~4 min on the free tier) | `uv run python benchmarks/run_benchmark.py --mode live` |
 | Export the brand one-pager + sample week | `uv run python scripts/export_deliverables.py --generate` |
+| Run with a public tunnel (local media for live publishing) | `uv run python scripts/run_public.py` — needs [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/); see [GO_LIVE.md §3](docs/GO_LIVE.md) |
 
 <details>
 <summary><strong>Configuration reference (.env)</strong></summary>
@@ -61,8 +62,9 @@ uv run uvicorn app.web.main:app --reload     # → http://127.0.0.1:8000  (API d
 | `LLM_PRICE_INPUT_PER_M_USD` / `..._OUTPUT_...` | `0.10` / `0.40` | Price basis for cost reporting |
 | `EVAL_PASS_THRESHOLD` / `MAX_REVISIONS` | `3.5` / `1` | Quality gate |
 | `PUBLISHING_MODE` | `dry_run` | `live` + `META_ACCESS_TOKEN` + `IG_USER_ID` switches to the real Graph API ([GO_LIVE.md](docs/GO_LIVE.md)) |
-| `PUBLIC_BASE_URL` | — | Public address of this app, so Meta can fetch *uploaded* media in live mode |
-| `MEDIA_DIR` | `data/media` | Where uploaded media files are stored |
+| `PUBLIC_BASE_URL` | — | Public HTTPS address of this app, so Meta can fetch *local* media in live mode. `scripts/run_public.py` sets it from a tunnel |
+| `MEDIA_DIR` | `data/media` | Local media folder: uploads land here, and **Scan folder** adds every JPEG/MP4/MOV you drop in (sub-folders become tags) |
+| `ALLOW_REMOTE_UI` | `false` | Through a tunnel/proxy only `/media-files/*` is reachable; `true` exposes the whole console (it has no login) |
 | `META_IMAGE_URL` / `META_VIDEO_URL` | — | Legacy: imported once into the media library. Media is now chosen per post |
 | `IG_DAILY_PUBLISH_LIMIT` | `50` | Rolling 24 h cap enforced in dry run (live mode reads the real quota) |
 | `DATABASE_PATH` | `data/instabay.db` | SQLite file. Real environment variables override `.env` |
@@ -228,7 +230,7 @@ flowchart TD
 | **Campaign overview** | Next step, KPIs, and the calendar as day cards (format, pillar, status, score) |
 | **Review a post** | One Instagram-style preview with an **العربية / English** toggle; verdict strip (checks · judge score · approval); judge score bars with reasons; Reel storyboard as a timeline; request revision, edit, regenerate or reject; **Approve & next** |
 | **Publish** | Each post as a readiness checklist (approved ✓ · media ✓ · sent); choose media; the exact Graph API request plan; publish one or all |
-| **Media library** | Add images and videos by public URL or upload; filter by kind; see which posts use each asset |
+| **Media library** | **Scan folder** to add everything in `MEDIA_DIR` at once, or add by public URL / upload; filter by kind; see which posts use each asset |
 | **Results** | Load live Insights or synthetic metrics; KPIs, highlights, comparison with the parent campaign, charts (each with a table view) |
 | **Improve** | What was learned, current vs recommended mix, the instructions passed to the planner, and **one click to generate the next campaign** |
 | **Benchmarks / Activity / Settings** | Quality, uplift and cost scorecard; the audit trail; configuration status and an LLM connection test |
@@ -355,7 +357,7 @@ stateDiagram-v2
 ## 7. "If this were real"
 
 **Going live (days, not weeks).**
-- Set `PUBLISHING_MODE=live`, a long-lived token and `IG_USER_ID`, and set `PUBLIC_BASE_URL` (or add media by public URL). The Graph API adapter, quota checks and Insights ingestion are already built and wired ([GO_LIVE.md](docs/GO_LIVE.md)).
+- Set `PUBLISHING_MODE=live`, a long-lived token and `IG_USER_ID`. For local media, run `scripts/run_public.py` (tunnel → `PUBLIC_BASE_URL`), or add media by public URL. The Graph API adapter, quota checks and Insights ingestion are already built and wired ([GO_LIVE.md](docs/GO_LIVE.md)).
 - Add a scheduler that publishes approved items at their `scheduled_at` time. Times are already planned and stored.
 
 **Media.**
@@ -396,7 +398,7 @@ app/
 ├── approval/       Hash-bound human approval
 ├── publishing/     graph_plan.py (shared gates + request plan) · mock_instagram.py (dry run) · meta_graph.py (live)
 ├── analytics/      simulator.py (simulated audience) · meta_insights.py (live) · engine.py · portfolio.py (dashboard)
-├── media/          Media library: format rules (Feed 1 image · Reel 1 video · Carousel 2–10), public URLs
+├── media/          Media library: format rules (Feed 1 image · Reel 1 video · Carousel 2–10), public URLs; folder scan lives in the service
 ├── optimizer/      Bounded, explainable mix/time optimizer
 ├── services/       marketing_service.py: jobs, retries, pacing, audit log (the app's single entry point)
 ├── core/           config, Gemini client (pacing, 429 handling, token accounting), hashing, orchestrator facade
@@ -406,7 +408,7 @@ app/
 prompts/            All LLM prompts, as editable markdown templated from the brand
 data/brand/         brief.md (input) · instabay.json (generated, human-edited brand)
 benchmarks/         run_benchmark.py · results.md/json · uplift.png · runs/ (history)
-scripts/            export_deliverables.py (BRAND.md + sample week from live data)
+scripts/            export_deliverables.py (BRAND.md + sample week) · run_public.py (Cloudflare tunnel + app)
 docs/               Architecture, research, decisions, go-live, brief coverage, UX checklist
 tests/              unit · integration (UI click-through) · e2e (full lifecycle)
 ```

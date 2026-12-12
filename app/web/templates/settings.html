@@ -45,6 +45,13 @@
             <dt>Media</dt><dd>Chosen per post from the <a href="/media">media library</a>. PUBLIC_BASE_URL: {% if settings.public_base_url %}<code>{{ settings.public_base_url }}</code>{% else %}<span class="badge badge-muted">Not set</span>{% endif %}</dd>
             <dt>24 h publish cap</dt><dd>{{ settings.ig_daily_publish_limit }} <span class="muted">(live mode reads <code>content_publishing_limit</code>)</span></dd>
         </dl>
+        <dl class="kv" style="margin-top: 8px;">
+            <dt>Remote access</dt><dd>{% if settings.allow_remote_ui %}<span class="badge badge-bad">whole console exposed</span>{% else %}<span class="badge badge-ok">media files only</span>{% endif %} <span class="muted small">via tunnels / proxies</span></dd>
+        </dl>
+        <form method="post" action="/settings/test-public-url" style="margin-top: 12px;" class="row">
+            <button type="submit" {% if not settings.public_base_url %}disabled title="Set PUBLIC_BASE_URL first"{% endif %}>{{ icon("link", 15) }} Test public URL</button>
+            {% if not settings.public_base_url %}<span class="muted small">Start with <code>uv run python scripts/run_public.py</code> to get one.</span>{% endif %}
+        </form>
         <p class="muted small" style="margin-bottom:0;">Going live: see <code>docs/GO_LIVE.md</code>.</p>
     </div>
 </div>

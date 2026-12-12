@@ -17,8 +17,20 @@
 </div>
 {% endif %}
 
+<div class="card row-between">
+    <div style="min-width: 0;">
+        <h2 class="card-title" style="margin-bottom: 2px;">{{ icon("refresh", 16) }} Import from the media folder</h2>
+        <div class="muted small">Drop JPEG / MP4 / MOV files into <code>{{ media_dir }}</code> (sub-folders become tags), then scan. Files are used in place — nothing is copied.</div>
+    </div>
+    <form method="post" action="/media/scan" class="row">
+        <input type="hidden" name="next" value="/media{% if kind_filter %}?kind={{ kind_filter }}{% endif %}">
+        <label class="check small" title="Also add files you removed from the library earlier"><input type="checkbox" name="include_removed" value="1"> Include previously removed</label>
+        <button type="submit" class="btn-primary">{{ icon("refresh", 15) }} Scan folder</button>
+    </form>
+</div>
+
 <details class="card" {% if not assets and not kind_filter %}open{% endif %}>
-    <summary>{{ icon("plus", 16, 2.2) }} Add media</summary>
+    <summary>{{ icon("plus", 16, 2.2) }} Add by URL or upload</summary>
     <div class="grid-2">
         <form method="post" action="/media/add-url">
             <h3 style="margin-top:0;">{{ icon("link", 16) }} By public URL <span class="muted" style="font-weight:400;">(recommended)</span></h3>
@@ -68,7 +80,7 @@
 {% if not assets %}
 <div class="card empty">
     <div class="empty-icon">{{ icon("media", 24) }}</div>
-    <p>{% if kind_filter %}No {{ kind_filter }}s in the library yet.{% else %}The library is empty. Add images and videos above, then choose them per post on the Publish page.{% endif %}</p>
+    <p>{% if kind_filter %}No {{ kind_filter }}s in the library yet.{% else %}The library is empty. Put files in the media folder and click <strong>Scan folder</strong>, or add them by URL / upload above.{% endif %}</p>
 </div>
 {% else %}
 <div class="media-grid">
@@ -85,15 +97,15 @@
         <div class="media-meta">
             <strong style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="{{ a.label or a.asset_id }}">{{ a.label or a.asset_id }}</strong>
             <div class="row" style="gap: 4px;">
-                <span class="badge badge-muted no-dot">{{ "upload" if a.source.value == "upload" else "URL" }}</span>
+                <span class="badge badge-muted no-dot">{% if a.imported %}folder{% elif a.source.value == "upload" %}upload{% else %}URL{% endif %}</span>
                 {% if usage.get(a.asset_id) %}<span class="badge badge-ok">used by {{ usage[a.asset_id] }}</span>{% endif %}
             </div>
             {% if a.tags %}<div class="muted small">{{ a.tags|join(", ") }}</div>{% endif %}
             {% if a.source.value == "url" %}<div class="media-url" title="{{ a.url }}">{{ a.url }}</div>{% else %}<div class="media-url" title="{{ a.filename }}">{{ a.filename }}</div>{% endif %}
             <form method="post" action="/media/{{ a.asset_id }}/delete" class="inline-form"
-                  onsubmit="return confirm('Remove this {{ a.kind.value }} from the library?{% if usage.get(a.asset_id) %} It is selected by {{ usage[a.asset_id] }} post(s).{% endif %}');">
+                  onsubmit="return confirm('Remove this {{ a.kind.value }} from the library?{% if a.imported %} The file stays in the media folder and will not be re-added by a scan.{% endif %}{% if usage.get(a.asset_id) %} It is selected by {{ usage[a.asset_id] }} post(s).{% endif %}');">
                 <input type="hidden" name="next" value="/media{% if kind_filter %}?kind={{ kind_filter }}{% endif %}">
-                <button type="submit" class="btn-danger btn-small">{{ icon("trash", 13) }} Delete</button>
+                <button type="submit" class="btn-danger btn-small">{{ icon("trash", 13) }} {{ "Remove" if a.imported else "Delete" }}</button>
             </form>
         </div>
     </div>
