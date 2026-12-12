@@ -1075,6 +1075,7 @@ def media_pool_page(request: Request, kind: str = "") -> HTMLResponse:
             "video_count": sum(1 for a in all_assets if a.kind == MediaKind.VIDEO),
             "public_base_url": svc.settings.public_base_url,
             "publishing_live": svc.is_live_publishing,
+            "media_dir": svc.settings.media_dir,
             "next_url": _safe_next(request.query_params.get("next", ""), ""),
         }
     )
@@ -1124,6 +1125,24 @@ def media_upload(
     if not added and not errors:
         return _redirect(back, error="Choose at least one file to upload.")
     return _redirect(back, ok=f"Uploaded {added} file(s)." if added else "", error="; ".join(errors))
+
+
+@router.post("/media/scan")
+def media_scan(request: Request, include_removed: str = Form(""), next: str = Form("")) -> RedirectResponse:
+    """Register every JPEG / MP4 / MOV in MEDIA_DIR that is not in the pool yet (files are used in place)."""
+    back = _safe_next(next, "/media")
+    report = _svc(request).scan_media_dir(actor="user", include_removed=bool(include_removed))
+    parts = [f"Scanned {report.folder}: added {len(report.added)} file(s)"]
+    if report.already_in_pool:
+        parts.append(f"{report.already_in_pool} already in the library")
+    if report.ignored:
+        parts.append(f"{report.ignored} previously removed (skipped)")
+    problems = [f"{name}: {why}" for name, why in report.rejected[:5]]
+    if len(report.rejected) > 5:
+        problems.append(f"and {len(report.rejected) - 5} more")
+    if report.missing_files:
+        problems.append(f"{len(report.missing_files)} library file(s) no longer exist on disk: {', '.join(report.missing_files[:3])}")
+    return _redirect(back, ok=", ".join(parts) + ".", error=("Skipped " + "; ".join(problems)) if problems else "")
 
 
 @router.post("/media/{asset_id}/delete")
@@ -1411,6 +1430,38 @@ def test_connection(request: Request) -> RedirectResponse:
         return _redirect("/settings", ok="; ".join(results) if svc.settings.is_live_llm_enabled else "Offline demo mode (no API key)")
     except Exception as exc:  # noqa: BLE001
         return _redirect("/settings", error=("; ".join(results) + " | " if results else "") + str(exc)[:200])
+
+
+@router.post("/settings/test-public-url")
+def test_public_url(request: Request) -> RedirectResponse:
+    """Check that PUBLIC_BASE_URL reaches *this* app from the internet and that a media file is fetchable."""
+    import httpx
+
+    from app.media.pool import public_url as media_public_url
+    from app.schemas.media import MediaSource
+    from app.web.main import SERVED_BY_HEADER, SERVED_BY_VALUE
+
+    svc = _svc(request)
+    base = svc.settings.public_base_url
+    if not base:
+        return _redirect("/settings", error="PUBLIC_BASE_URL is not set. Start the app with scripts/run_public.py to get one.")
+    if not base.startswith("https://"):
+        return _redirect("/settings", error=f"PUBLIC_BASE_URL must be HTTPS for Instagram: {base}")
+    try:
+        with httpx.Client(timeout=15, follow_redirects=True) as client:
+            probe = client.get(f"{base}/media-files/__instabay_probe__")
+            if probe.headers.get(SERVED_BY_HEADER) != SERVED_BY_VALUE:
+                return _redirect("/settings", error=f"{base} answered (HTTP {probe.status_code}) but not from this app. Is the tunnel pointing at the right port?")
+            msg = f"{base} reaches this app"
+            local = next((a for a in svc.list_media() if a.source == MediaSource.UPLOAD), None)
+            if local is None:
+                return _redirect("/settings", ok=msg + ". Add a file to the media library to test a real download.")
+            res = client.get(media_public_url(local, base))
+            if res.status_code != 200:
+                return _redirect("/settings", error=msg + f", but {local.filename} returned HTTP {res.status_code}.")
+            return _redirect("/settings", ok=msg + f" and serves {local.filename} ({len(res.content) // 1024} KB) — Instagram can fetch your files.")
+    except httpx.HTTPError as exc:
+        return _redirect("/settings", error=f"Could not reach {base}: {str(exc)[:160]}")
 
 
 @router.get("/activity", response_class=HTMLResponse)

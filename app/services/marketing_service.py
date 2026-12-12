@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -20,7 +21,13 @@ from app.evaluator.llm_evaluator import LLMContentEvaluator
 from app.evaluator.validator import ContentValidator
 from app.generator.generator import ContentGenerator
 from app.generator.revision import QualityPipelineOutcome, RevisionWorkflow
-from app.media.pool import MAX_UPLOAD_BYTES, is_public_http_url, safe_upload_name, selection_problems
+from app.media.pool import (
+    MAX_UPLOAD_BYTES,
+    UPLOAD_EXTENSIONS,
+    is_public_http_url,
+    safe_upload_name,
+    selection_problems,
+)
 from app.optimizer.engine import OptimizationEngine
 from app.planner.planner import CampaignPlanner
 from app.publishing.base import PublisherAdapter
@@ -49,6 +56,21 @@ from app.storage.repository import MarketingRepository
 
 class ApprovalBlockedError(ValueError):
     """Raised when a human tries to approve content that fails blocking validation."""
+
+
+@dataclass
+class MediaScanReport:
+    """Outcome of scanning the media folder for files that are not in the pool yet."""
+
+    folder: str
+    added: list[MediaAsset] = field(default_factory=list)
+    already_in_pool: int = 0
+    ignored: int = 0
+    rejected: list[tuple[str, str]] = field(default_factory=list)
+    missing_files: list[str] = field(default_factory=list)
+
+
+_SCAN_IGNORE_KEY = "media_scan_ignore"
 
 
 class MediaError(ValueError):
@@ -907,14 +929,88 @@ class MarketingService:
         )
         return asset
 
+    def _scan_ignore_list(self) -> set[str]:
+        try:
+            return set(json.loads(self.repo.get_setting(_SCAN_IGNORE_KEY, "[]")))
+        except (TypeError, ValueError):
+            return set()
+
+    def scan_media_dir(self, actor: str = "user", include_removed: bool = False) -> MediaScanReport:
+        """Register every JPEG / MP4 / MOV under MEDIA_DIR that is not in the pool yet.
+
+        Files are used in place (never copied or renamed). A sub-folder name becomes a tag, e.g.
+        ``data/media/reef/turtle.jpg`` gets the tag ``reef``. Files removed from the pool earlier are
+        remembered and skipped, so a scan never brings back something a person deliberately removed.
+        """
+        root = self.settings.media_dir
+        root.mkdir(parents=True, exist_ok=True)
+        report = MediaScanReport(folder=str(root))
+        known = {a.filename for a in self.repo.list_media_assets() if a.source == MediaSource.UPLOAD and a.filename}
+        if include_removed:
+            self.repo.set_setting(_SCAN_IGNORE_KEY, "[]")
+        ignore = self._scan_ignore_list()
+        for path in sorted(root.rglob("*")):
+            rel_parts = path.relative_to(root).parts
+            if path.is_symlink() or not path.is_file() or any(part.startswith(".") for part in rel_parts):
+                continue
+            kind = UPLOAD_EXTENSIONS.get(path.suffix.lower())
+            rel = "/".join(rel_parts)
+            if kind is None:
+                continue  # silently skip non-media files (notes, thumbnails, .DS_Store …)
+            if rel in known:
+                report.already_in_pool += 1
+                continue
+            if rel in ignore:
+                report.ignored += 1
+                continue
+            size = path.stat().st_size
+            if size == 0:
+                report.rejected.append((rel, "empty file"))
+                continue
+            if size > MAX_UPLOAD_BYTES[kind]:
+                report.rejected.append((rel, f"over the {MAX_UPLOAD_BYTES[kind] // (1024 * 1024)} MB Instagram limit"))
+                continue
+            label = path.stem.replace("_", " ").replace("-", " ").strip()[:120] or path.stem
+            tags = self._clean_tags([p.replace("_", " ") for p in rel_parts[:-1]])
+            asset = MediaAsset(kind=kind, source=MediaSource.UPLOAD, filename=rel, label=label, tags=tags, imported=True)
+            self.repo.save_media_asset(asset)
+            report.added.append(asset)
+        report.missing_files = sorted(
+            a.filename
+            for a in self.repo.list_media_assets()
+            if a.source == MediaSource.UPLOAD and a.filename and not (root / a.filename).is_file()
+        )
+        self.repo.log_audit(
+            actor,
+            "media_scanned",
+            "media",
+            "folder",
+            {
+                "added": len(report.added),
+                "already_in_pool": report.already_in_pool,
+                "ignored": report.ignored,
+                "rejected": len(report.rejected),
+                "missing": len(report.missing_files),
+            },
+        )
+        return report
+
     def delete_media(self, asset_id: str, actor: str = "user") -> None:
-        """Remove an asset from the pool (and from any unpublished post selections)."""
+        """Remove an asset from the pool (and from any unpublished post selections).
+
+        Files this app stored (uploads) are deleted. Files found by a folder scan belong to the user:
+        they stay on disk and are remembered so the next scan does not add them back.
+        """
         asset = self.repo.get_media_asset(asset_id)
         if asset is None:
             raise MediaError("Media not found.")
         self.repo.delete_media_asset(asset_id)
         if asset.source == MediaSource.UPLOAD and asset.filename:
-            (self.settings.media_dir / asset.filename).unlink(missing_ok=True)
+            if asset.imported:
+                ignore = self._scan_ignore_list() | {asset.filename}
+                self.repo.set_setting(_SCAN_IGNORE_KEY, json.dumps(sorted(ignore)))
+            else:
+                (self.settings.media_dir / asset.filename).unlink(missing_ok=True)
         self.repo.log_audit(actor, "media_deleted", "media", asset_id, {"kind": asset.kind.value})
 
     def set_content_media(self, content_id: str, asset_ids: list[str], actor: str = "user") -> list[MediaAsset]:

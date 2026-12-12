@@ -33,7 +33,18 @@ Restart the app: the status bar shows **Publishing: LIVE**, every publish goes t
 - Every post publishes with media a person picks from the **Media pool** (`/media`) on the Publish page (**Choose media**): Feed post = 1 JPEG image, Reel = 1 MP4/MOV video, Carousel = 2–10 images (the order you set is the slide order). Both adapters block publishing until a valid selection exists, and the selection is locked once the post is published.
 - The Instagram Graph API **does not accept local file paths**: Meta's servers download each `image_url` / `video_url` during container creation.
   - **Add by URL (recommended):** paste a public HTTPS URL (S3/CloudFront, GCS, Cloudinary…). Works immediately.
-  - **Upload:** files are stored in `MEDIA_DIR` and served at `/media-files/<file>`. Live mode builds the URL from `PUBLIC_BASE_URL` and blocks publishing if it is unset. Exposing the app publicly (e.g. through a tunnel) exposes the whole tool, which has no login, so prefer a CDN for anything beyond a quick test.
+  - **Local files (upload or folder scan):** files live in `MEDIA_DIR` and are served at `/media-files/<file>`. Drop many files into `MEDIA_DIR` (sub-folders become tags) and click **Scan folder** on the Media library page (API: `POST /api/media/scan`) to add them all; they are used in place, and removing one from the library never deletes the file. Live mode builds each URL from `PUBLIC_BASE_URL` and blocks publishing if it is unset.
+
+### Exposing local files with a tunnel
+```bash
+winget install --id Cloudflare.cloudflared     # once (macOS: brew install cloudflared)
+uv run python scripts/run_public.py            # tunnel + app; prints the public URL
+```
+The script starts a free, account-less Cloudflare *quick tunnel* to `127.0.0.1:8000`, then starts the app with `PUBLIC_BASE_URL` set to the `https://<random>.trycloudflare.com` address (as an environment variable, so it overrides `.env`; the address changes every run and is never written to disk). Already running ngrok or a named tunnel? `uv run python scripts/run_public.py --url https://your-tunnel.example`.
+
+Then open **Settings → Test public URL**: it fetches a library file through the tunnel exactly as Instagram will.
+
+**Only media is public.** Requests that arrive through a tunnel or proxy (detected from `X-Forwarded-For` / `Cf-Connecting-Ip` / a non-local `Host`) can only `GET /media-files/*`; everything else, including the console, API and docs, returns a bare 404, because the console has no login. Use the console locally at `http://127.0.0.1:8000`. `ALLOW_REMOTE_UI=true` lifts this guard; only do that behind your own authentication. Quick tunnels have no uptime guarantee, so use a CDN or a named tunnel for anything beyond testing.
 - Changing a post's media does not reset its approval: the approval hash covers the copy, and media is picked as a separate step just before publishing.
 - If Meta rejects a URL, Meta's own error message (e.g. *Media download has failed*) is shown on the Publish page.
 

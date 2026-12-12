@@ -1,319 +1,163 @@
 # Insta Bay — AI Instagram Marketing Engine
 
-An end-to-end, **human-supervised** system that runs Instagram marketing for **Insta Bay**, a fictional relaxed-luxury beach resort and spa in Hurghada on Egypt's Red Sea. You give it a short brief. It builds the brand, plans and writes a bilingual (Arabic + English) week of posts and Reels, has an independent AI judge score them, waits for you to approve, publishes through the Instagram Graph API (dry run by default), measures engagement, and uses the results to plan a better next campaign.
+**An AI marketing teammate for a (fictional) beach resort in Hurghada, on Egypt's Red Sea.**
 
-> **In one sentence:** *code decides structure, LLMs do language and judgment, a human decides what goes out — and every round is measured so the next one is better.*
+Give it a short brief. It builds a brand, writes a week of Instagram posts and Reels in Arabic and English, has a second AI score them, and waits for you to approve. Then it publishes, measures what worked, and plans a better next week.
 
-| | |
-|---|---|
-| **Stack** | Python 3.11+ · FastAPI · Jinja2 + HTMX (works without JavaScript) · SQLite · Pydantic v2 · Google Gemini (`google-genai`) |
-| **LLMs** | Generator `gemini-3.5-flash-lite` · independent judge `gemini-3.5-flash` (free tier) |
-| **UI** | Server-rendered console with a plain-CSS design system (no build step, no CDN, works offline) |
-| **Runs offline?** | Yes. With no API key, a template "demo" mode exercises the whole loop at $0 and never fakes quality scores |
-| **Tests** | `uv run pytest`: unit, integration (full UI click-through) and end-to-end |
+> **The idea in one line:** code decides the structure, AI writes and judges, a person decides what goes out, and every week is measured so the next one is better.
+
+**Brand 4.45/5** · **Arabic 4.10/5** · **+34% saves** after one round · **$0.0015 per post** · **82% runs on its own**
 
 ---
 
-## Contents
-1. [Quick start](#1-quick-start)
-2. [High-level overview](#2-high-level-overview)
-3. [How it works](#3-how-it-works)
-4. [Using the app (user journey)](#4-using-the-app)
-5. [Benchmark results](#5-benchmark-results)
-6. [Diagrams for presenting](#6-diagrams-for-presenting)
-7. ["If this were real"](#7-if-this-were-real)
-8. [Repository map](#8-repository-map)
-9. [Assumptions, trade-offs & limitations](#9-assumptions-trade-offs--limitations)
-10. [Documentation index](#10-documentation-index)
+## Get it running
 
----
-
-## 1. Quick start
-
-**Prerequisites:** Python 3.11+ and [`uv`](https://docs.astral.sh/uv/).
+You need Python 3.11+ and [`uv`](https://docs.astral.sh/uv/).
 
 ```bash
-uv sync                      # install dependencies
-cp .env.example .env         # Windows PowerShell: copy .env.example .env
+uv sync
+cp .env.example .env          # Windows: copy .env.example .env
+uv run uvicorn app.web.main:app --reload
 ```
 
-Open `.env` and set `GEMINI_API_KEY` (free key from [Google AI Studio](https://aistudio.google.com/apikey)). If you leave it blank, the app runs in offline demo mode.
+Open **http://127.0.0.1:8000**. API docs are at `/docs`.
 
-```bash
-uv run uvicorn app.web.main:app --reload     # → http://127.0.0.1:8000  (API docs at /docs)
-```
+Add a free `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/apikey) to `.env` for real AI output. **No key? It still works**: an offline demo mode runs the whole loop for free and never fakes quality scores.
 
-| Task | Command |
+| I want to… | Run |
 |---|---|
-| Run tests | `uv run pytest` |
-| Benchmark, offline (seconds, $0) | `uv run python benchmarks/run_benchmark.py --mode offline` |
-| Benchmark, live Gemini (~4 min on the free tier) | `uv run python benchmarks/run_benchmark.py --mode live` |
-| Export the brand one-pager + sample week | `uv run python scripts/export_deliverables.py --generate` |
+| Run the tests | `uv run pytest` |
+| Benchmark, offline (seconds, free) | `uv run python benchmarks/run_benchmark.py --mode offline` |
+| Benchmark, real Gemini (~4 min) | `uv run python benchmarks/run_benchmark.py --mode live` |
+| Export the brand page + sample week | `uv run python scripts/export_deliverables.py --generate` |
+| Publish local photos live (public tunnel) | `uv run python scripts/run_public.py` ([guide](docs/GO_LIVE.md)) |
 
 <details>
-<summary><strong>Configuration reference (.env)</strong></summary>
+<summary><b>All settings (.env)</b></summary>
 
-| Variable | Default | Purpose |
+| Setting | Default | What it does |
 |---|---|---|
-| `GEMINI_API_KEY` | — | Blank = offline demo mode |
-| `GEMINI_MODEL` / `JUDGE_MODEL` | `gemini-3.5-flash-lite` / `gemini-3.5-flash` | Generator and independent judge |
-| `GEMINI_RPM` / `JUDGE_RPM` | `15` / `5` | Free-tier pacing per model; HTTP 429s also honour the server's `retryDelay` |
-| `LLM_PRICE_INPUT_PER_M_USD` / `..._OUTPUT_...` | `0.10` / `0.40` | Price basis for cost reporting |
-| `EVAL_PASS_THRESHOLD` / `MAX_REVISIONS` | `3.5` / `1` | Quality gate |
-| `PUBLISHING_MODE` | `dry_run` | `live` + `META_ACCESS_TOKEN` + `IG_USER_ID` switches to the real Graph API ([GO_LIVE.md](docs/GO_LIVE.md)) |
-| `PUBLIC_BASE_URL` | — | Public address of this app, so Meta can fetch *uploaded* media in live mode |
-| `MEDIA_DIR` | `data/media` | Where uploaded media files are stored |
-| `META_IMAGE_URL` / `META_VIDEO_URL` | — | Legacy: imported once into the media library. Media is now chosen per post |
-| `IG_DAILY_PUBLISH_LIMIT` | `50` | Rolling 24 h cap enforced in dry run (live mode reads the real quota) |
-| `DATABASE_PATH` | `data/instabay.db` | SQLite file. Real environment variables override `.env` |
+| `GEMINI_API_KEY` | empty | Leave empty for offline demo mode |
+| `GEMINI_MODEL` / `JUDGE_MODEL` | `gemini-3.5-flash-lite` / `gemini-3.5-flash` | The writer and the judge (different models on purpose) |
+| `GEMINI_RPM` / `JUDGE_RPM` | `15` / `5` | Free-tier speed limits per model |
+| `LLM_PRICE_INPUT_PER_M_USD` / `..._OUTPUT_...` | `0.10` / `0.40` | Prices used for cost reports |
+| `EVAL_PASS_THRESHOLD` / `MAX_REVISIONS` | `3.5` / `1` | Quality bar and number of automatic rewrites |
+| `PUBLISHING_MODE` | `dry_run` | `live` + `META_ACCESS_TOKEN` + `IG_USER_ID` posts to real Instagram |
+| `PUBLIC_BASE_URL` | empty | Public address so Instagram can fetch local media (set by `run_public.py`) |
+| `MEDIA_DIR` | `data/media` | Media folder; **Scan folder** adds every JPEG/MP4/MOV in it |
+| `ALLOW_REMOTE_UI` | `false` | Through a tunnel only media is reachable; `true` exposes the console (no login!) |
+| `IG_DAILY_PUBLISH_LIMIT` | `50` | Posts per 24 h in dry run (live mode reads the real quota) |
+| `DATABASE_PATH` | `data/instabay.db` | SQLite file |
 
 </details>
 
 ---
 
-## 2. High-level overview
+## How it works
 
-### What problem it solves
-A small hotel marketing team needs a steady stream of on-brand, **natively bilingual** Instagram content, and needs to know what actually works. Doing it by hand is slow; letting an LLM post on its own is risky. Insta Bay sits in between: AI does the volume work, a human keeps control of every published word, and measurement closes the loop.
-
-### The system at a glance
+One loop, run every week. **Blue** steps use AI, **orange** is you, **grey** is plain code.
 
 ```mermaid
 flowchart LR
-    subgraph People
-        M([Marketer / approver])
-    end
-    subgraph App["Insta Bay engine (FastAPI · single process)"]
-        UI[Web console<br/>Jinja2 + HTMX]
-        API[JSON API<br/>/api/*]
-        SVC[MarketingService<br/>jobs · gates · audit]
-        AG[AI roles<br/>strategist · planner · writer · judge]
-        CODE[Deterministic code<br/>slot planner · validator · optimizer]
-        DB[(SQLite)]
-        FS[(Media files)]
-    end
-    subgraph External
-        G[Google Gemini<br/>generator + judge]
-        IG[Instagram Graph API<br/>publish + Insights]
-    end
-    M --> UI
-    UI --> SVC
-    API --> SVC
-    SVC --> AG
-    SVC --> CODE
-    SVC --> DB
-    SVC --> FS
-    AG --> G
-    SVC -- "only approved, hash-checked posts" --> IG
-    IG -- engagement --> SVC
+    Brief([Brief]) --> Brand[Brand strategist]
+    Brand --> Slots[Slot planner]
+    Slots --> Ideas[Campaign planner]
+    Ideas --> Write[Copywriter &<br/>Reel director]
+    Write --> Check[Validator]
+    Check --> Judge[Independent judge]
+    Judge -. "score below 3.5:<br/>one rewrite" .-> Write
+    Judge --> You{{You approve}}
+    You --> Publish[Publisher]
+    Publish --> Measure[Measurement]
+    Measure --> Learn[Optimizer]
+    Learn -- "next week's mix<br/>and posting times" --> Slots
+
+    Gemini[(Google Gemini)]
+    IG[(Instagram<br/>Graph API)]
+    Brand & Ideas & Write & Judge -.- Gemini
+    Publish -- "approved posts only" --> IG
+    IG -- "likes, reach, saves" --> Measure
+
+    classDef ai fill:#E3F2FD,stroke:#1E88E5,color:#0D2A3A
+    classDef human fill:#FFF0E8,stroke:#F4511E,color:#0D2A3A
+    classDef code fill:#F5F5F5,stroke:#9E9E9E,color:#0D2A3A
+    classDef ext fill:#FFFFFF,stroke:#0D2A3A,color:#0D2A3A
+    class Brand,Ideas,Write,Judge ai
+    class You human
+    class Brief,Slots,Check,Publish,Measure,Learn code
+    class Gemini,IG ext
 ```
 
-### Four ideas that make it work
+**Four rules make it work:**
 
-| Idea | What it means in practice |
-|---|---|
-| **Code decides structure, LLMs do language** | Which pillar, format and time each day gets is computed, so the optimizer's changes land exactly. LLMs write ideas, Arabic and English copy, Reel storyboards, and critiques |
-| **The generator never grades itself** | A different model judges every post on a 1–5 rubric. Measured self-grading bias: **+0.41** |
-| **Nothing publishes without a human** | Approval is bound to a SHA-256 of the content; any edit voids it. Both publishers re-check this themselves |
-| **Every round is measured** | Results feed a bounded optimizer that rebalances the next campaign without abandoning any brand pillar |
+1. **Code decides the plan, AI writes the words.** Which topic, format and time each day gets is calculated, so the optimizer's changes land exactly. AI writes ideas, captions, Reel scripts and reviews.
+2. **The writer never grades itself.** A different model scores every post. Letting the writer grade its own work inflated scores by **+0.41**.
+3. **Nothing posts without you.** Your approval is locked to a fingerprint (SHA-256) of the post. Edit one word and it needs approving again.
+4. **Every week is measured.** Results shift next week's mix towards what worked, but never drop a brand topic entirely.
 
-### Headline numbers (live run, 14 posts)
-**Brand consistency 4.45/5** · **Arabic quality 4.10/5** · save rate **+34%** after one optimization round · **$0.0015/post** · **81.6%** of actions unattended. Details in [§5](#5-benchmark-results).
+<details>
+<summary><b>What each step does</b></summary>
 
----
-
-## 3. How it works
-
-### The loop
-
-```mermaid
-flowchart LR
-    A[Brief] --> B[Brand strategist<br/><i>LLM</i>]
-    B --> C[Slot planner<br/><i>code</i>]
-    C --> D[Campaign planner<br/><i>LLM</i>]
-    D --> E[Copywriter &amp;<br/>Reel director<br/><i>LLM</i>]
-    E --> F[Validator<br/><i>code</i>]
-    F --> G[Independent judge<br/><i>different LLM</i>]
-    G -- below threshold --> H[Reviser<br/><i>LLM, max 1×</i>]
-    H --> F
-    G -- pass --> I{{Human approval}}
-    I --> J[Publisher<br/><i>Graph API / dry run</i>]
-    J --> K[Measurement<br/><i>Insights / simulated audience</i>]
-    K --> L[Optimizer<br/><i>code</i>]
-    L -- next pillar mix, format mix, times --> C
-```
-
-### The roles
-
-| # | Role | Kind | What it does |
-|---|---|---|---|
-| 1 | **Brand strategist** | LLM | Turns a short brief into a full brand: voice, pillars, audiences with Arabic register, hashtags, visual direction, cadence. Human-editable afterwards |
-| 2 | **Slot planner** | code | Allocates days to pillars and formats exactly to the target mix, and spreads them so formats don't repeat back-to-back |
-| 3 | **Campaign planner** | LLM | Writes the creative idea and CTA for each slot, informed by what the optimizer learned |
-| 4 | **Copywriter / Reel director** | LLM | Bilingual caption, hashtags, CTA and visual brief; Reels also get a hook and scene-by-scene storyboard with AR/EN voice-over |
-| 5 | **Validator** | code | Hard rules: Instagram limits (2,200 characters, 30 hashtags), banned claims in EN and AR, branded hashtag present, Reel scene timings add up |
-| 6 | **Judge** | LLM (different model) | Scores 7 dimensions from 1 to 5: brand consistency, Arabic fluency, Arabic naturalness, English quality, audience fit, creativity, CTA. Gives reasons and fixes |
-| 7 | **Reviser** | LLM | One automatic rewrite using the validator's and judge's feedback, then a re-check. Anything still weak is flagged to the human |
-| 8 | **Human gate** | person | Approve, reject, edit or request revision. Approval is bound to a SHA-256 of the content, so any edit voids it |
-| 9 | **Publisher** | code | Instagram Graph API container → status → publish flow, with quota, caption and media checks; the dry run records the exact calls |
-| 10 | **Measurement + optimizer** | code | Measures reach, likes, comments, saves, shares and watch-through; finds what works; rebalances the next campaign within on-brand limits |
-
-### Safety guarantees
-- **Nothing publishes without approval.** Both publishers re-check the approval and the content hash themselves, not only the UI.
-- **Content that fails a blocking check cannot be approved**, whether from the UI, bulk approve or the API (which returns 409).
-- **Every post needs valid media** (Feed 1 image · Reel 1 video · Carousel 2–10 images) before it can be sent.
-- **Live publishing needs explicit configuration and a confirmation page.** Deleting a campaign never touches Instagram.
-
-More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · design rationale: [docs/DECISIONS.md](docs/DECISIONS.md) · research basis: [docs/RESEARCH.md](docs/RESEARCH.md).
-
----
-
-## 4. Using the app
-
-### Layout
-- **Left sidebar**: the workspace: *Overview*, *Campaigns*, *Brand*, *Media library*, and *Benchmarks / Activity log / Settings*. Outside a campaign it also shows where the latest campaign is in the loop.
-- **Top bar**: breadcrumbs plus two always-visible environment pills: **LLM** (live model or offline demo) and **Publishing** (dry run, or a red *LIVE* pill).
-- **Campaign header**: inside a campaign, a stepper tab bar, **Overview → Generate → Review → Publish → Results → Improve**. Each tab shows ✓ when done and a count when something needs you (for example *Review 7*).
-- **Sticky action bar**: on pages where you decide something (review, publish, choose media, improve), the main action stays at the bottom of the screen.
-- **Progressive disclosure**: the essentials are visible; technical detail (hashes, tokens, Graph API calls, raw JSON, breakdown tables) sits in collapsible sections.
-
-### The user journey
-
-```mermaid
-journey
-    title A marketer's week with Insta Bay
-    section Set up (once)
-      Check the brand book: 4: Marketer
-      Add photos and videos to the media library: 3: Marketer
-    section Plan and generate
-      Set the goal and the mix: 5: Marketer
-      AI writes, the judge scores, weak posts are revised: 5: AI
-    section Decide
-      Review each post (preview, checks, score): 4: Marketer
-      Approve, or fix and re-approve: 5: Marketer
-    section Ship and learn
-      Choose media and publish: 4: Marketer
-      Load results: 4: Marketer
-      One click to generate the improved next week: 5: Marketer
-```
-
-### Screen map
-
-```mermaid
-flowchart TD
-    H[Overview<br/>next action · KPIs · activity] --> N[New campaign<br/>goal · mix · audiences]
-    H --> CL[Campaigns<br/>list · what works best · charts]
-    CL --> O
-    N --> J[Generation progress<br/>live, every 2 s]
-    J --> R[Review queue<br/>filters · bulk approve]
-    O[Campaign overview<br/>calendar of day cards] --> R
-    R --> I[Review a post<br/>IG preview AR/EN · verdict · fix actions]
-    I -- approve & next --> I
-    I --> P[Publish<br/>readiness per post]
-    P --> CM[Choose media<br/>from the library]
-    CM --> P
-    P --> RS[Results<br/>KPIs · highlights · charts]
-    RS --> IM[Improve<br/>now vs recommended mix]
-    IM -- generate next campaign --> J
-    ML[Media library] -.-> CM
-    B[Brand] -.-> N
-```
-
-| Page | What you do there |
-|---|---|
-| **Overview** | One prominent *next action*, the loop at a glance, KPIs, recent campaigns and activity |
-| **Campaigns** | All campaigns with stage and progress; *what works best* (pillar, format, time, CTA, top post); *did the optimizer help?*; charts; bulk delete with a confirmation page |
-| **Brand** | Positioning, personality, pillars, audiences and guardrails at a glance; edit fields or regenerate from the brief |
-| **New campaign** | Objective, dates and mode up front; audiences and pillar/format mix one click away (prefilled by the optimizer when continuing a campaign) |
-| **Campaign overview** | Next step, KPIs, and the calendar as day cards (format, pillar, status, score) |
-| **Review a post** | One Instagram-style preview with an **العربية / English** toggle; verdict strip (checks · judge score · approval); judge score bars with reasons; Reel storyboard as a timeline; request revision, edit, regenerate or reject; **Approve & next** |
-| **Publish** | Each post as a readiness checklist (approved ✓ · media ✓ · sent); choose media; the exact Graph API request plan; publish one or all |
-| **Media library** | Add images and videos by public URL or upload; filter by kind; see which posts use each asset |
-| **Results** | Load live Insights or synthetic metrics; KPIs, highlights, comparison with the parent campaign, charts (each with a table view) |
-| **Improve** | What was learned, current vs recommended mix, the instructions passed to the planner, and **one click to generate the next campaign** |
-| **Benchmarks / Activity / Settings** | Quality, uplift and cost scorecard; the audit trail; configuration status and an LLM connection test |
-
-Everything is also available as JSON under `/api/*` (OpenAPI at `/docs`), including `GET /api/dashboard` and `DELETE /api/campaigns/{id}`.
-
----
-
-## 5. Benchmark results
-
-Live run `20261212T074446Z`, 14 assets: a baseline week, then a week optimized from its results. Generator `gemini-3.5-flash-lite`, judge `gemini-3.5-flash`. Reproduce with `uv run python benchmarks/run_benchmark.py --mode live`. The full table is in [benchmarks/results.md](benchmarks/results.md) and the raw data in [results.json](benchmarks/results.json).
-
-| Dimension | Result | How it is measured |
+| Step | Type | What it does |
 |---|---|---|
-| **Brand consistency** | **4.45 / 5** (± 0.18) | Independent judge model with an anchored rubric; the generator never grades itself |
-| **Arabic quality** | **4.10 / 5** (± 0.47) | Mean of judge fluency (4.11) and *naturalness* (4.09), which penalises translation-sounding Arabic |
-| Self-grading bias (measured) | +0.41 overall, +0.29 brand | Same items re-scored by the generator model. This is why a separate judge is used |
-| **Optimization uplift: live loop** | Save rate **2.12% → 2.85%** (+34%); engagement 7.27% → 8.22% (+13%) | Real generated campaigns, simulated audience, n = 7 per week (directional) |
-| **Optimization uplift: policy simulation** | Our optimizer **+21.6%** ± 3.8, keeping 3.8 of 4 pillars · fixed mix +0.9% · Thompson bandit +27.7% but only 2.9 of 4 pillars · oracle +71.9% | 100 runs (10 hidden "audience worlds" × 10 seeds), 4 rounds, 95% CI |
-| **Efficiency** | ~9.1k tokens/asset · **$0.0015/asset** at pay-as-you-go prices ($0 on the free tier) · generation p50 1.6 s / p95 2.7 s · 14 s/asset wall clock incl. judge and free-tier pacing | API usage metadata; configurable price basis |
-| **Quality gate** | 100% first-pass valid · 0% needed auto-revision | Validator + judge threshold 3.5 |
-| **Autonomy** | **81.6%** of actions unattended (62 automated vs 14 human decisions) | Every asset still needs one human approve/reject; bulk approve makes that one click per campaign |
+| Brand strategist | AI | Turns the brief into a brand: voice, 4 content pillars, audiences, hashtags, posting rhythm. You can edit it |
+| Slot planner | Code | Gives each day a pillar, format and time, exactly matching the target mix |
+| Campaign planner | AI | Writes the idea and call to action for each day |
+| Copywriter & Reel director | AI | Arabic + English captions, hashtags, visual brief; Reels get a hook and a scene-by-scene script |
+| Validator | Code | Hard rules: Instagram limits (2,200 characters, 30 hashtags), banned claims in both languages, Reel timings add up |
+| Independent judge | AI (other model) | Scores 7 things from 1 to 5: brand fit, Arabic fluency, Arabic naturalness, English, audience fit, creativity, call to action |
+| Rewrite | AI | One automatic fix using the judge's notes. Anything still weak is flagged to you |
+| You | Person | Approve, reject, edit or ask for a rewrite |
+| Publisher | Code | Instagram's container → status → publish flow. Dry run records the exact calls instead of sending them |
+| Measurement + optimizer | Code | Reach, likes, comments, saves, shares, watch-through → a better mix for next week |
 
-![Policy simulation](benchmarks/uplift.png)
+</details>
 
-**How to read these numbers honestly.**
-- Engagement comes from a **simulated audience**, because there is no live Instagram account.
-  - It reacts to what is published: format, posting time, CTA type (EN and AR), and Reel hook and length.
-  - Its ground truth is hidden from the optimizer.
-  - See [RESEARCH.md §6](docs/RESEARCH.md).
-- **Judge scores** come from an LLM. A blind native-speaker rating sheet is written to `benchmarks/arabic_rating_sheet.csv`. Once someone fills it in, judge-vs-human agreement appears in the table automatically.
-- **The bandit trade-off.** It learns faster but drops pillars. For a brand account, consistency is part of the goal, so the constrained optimizer was kept.
+<details>
+<summary><b>Safety: what can never happen</b></summary>
 
----
+- **A post going out without approval.** Both publishers re-check the approval and fingerprint themselves, not just the UI.
+- **Approving a post that breaks a hard rule.** Blocked in the UI, bulk approve and the API (409).
+- **Posting without the right media.** Feed = 1 image, Reel = 1 video, Carousel = 2–10 images.
+- **Going live by accident.** Live mode needs explicit settings and a confirmation page. Deleting a campaign never touches Instagram.
 
-## 6. Diagrams for presenting
+</details>
 
-### Inside one generation job (per day of the campaign)
+### One week being generated
+
+This is what happens after you click **Generate**.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant U as Marketer
-    participant S as MarketingService
-    participant P as Planner (code + LLM)
-    participant W as Writer (LLM)
-    participant V as Validator (code)
-    participant J as Judge (other LLM)
-    participant DB as SQLite
+    actor U as You
+    participant S as App
+    participant P as Planner
+    participant W as Writer (AI)
+    participant V as Validator
+    participant J as Judge (other AI)
+    participant DB as Database
     U->>S: Create campaign (goal, mix, audiences)
-    S->>P: Allocate slots exactly to the mix, then write ideas
-    S-->>U: 303 → progress page (job runs in background)
+    S->>P: Plan the days exactly to the mix, then write ideas
+    S-->>U: Progress page (runs in the background)
     loop each day
-        S->>W: Write AR + EN caption, hashtags, CTA (+ storyboard)
+        S->>W: Write Arabic + English post (+ Reel script)
         W-->>S: Draft
-        S->>V: Hard rules (limits, banned claims, timings)
-        S->>J: Score 7 dimensions, 1–5, with reasons
-        alt below threshold or invalid
-            S->>W: One revision with the feedback
-            S->>V: Re-check
-            S->>J: Re-score
+        S->>V: Check the hard rules
+        S->>J: Score it, 1–5, with reasons
+        alt score too low or rule broken
+            S->>W: Rewrite once, with the feedback
+            S->>V: Check again
+            S->>J: Score again
         end
-        S->>DB: Save item, scores, tokens, cost
+        S->>DB: Save post, scores, tokens, cost
     end
-    S-->>U: "Review 7 items →"
+    S-->>U: "7 posts ready to review"
 ```
 
-### The publish gate
+### What it stores
 
-```mermaid
-flowchart TD
-    A[Publish requested] --> B{Approved?}
-    B -- no --> X1[Blocked: not approved]
-    B -- yes --> C{Approval hash ==<br/>current content hash?}
-    C -- no --> X2[Blocked: content changed after approval]
-    C -- yes --> D{Media valid for format?<br/>Feed 1 img · Reel 1 video · Carousel 2–10}
-    D -- no --> X3[Blocked: choose media]
-    D -- yes --> E{Caption limits &amp;<br/>24 h quota OK?}
-    E -- no --> X4[Blocked: limits / quota]
-    E -- yes --> F{PUBLISHING_MODE}
-    F -- dry_run --> G[Record exact Graph API calls<br/>mark Published · dry run]
-    F -- live --> H[Confirmation page] --> I[Graph API: container → status → publish]
-```
-
-### Data model (SQLite)
+Everything lives in one SQLite file. Each optimized campaign points back to the one it learned from.
 
 ```mermaid
 erDiagram
@@ -321,7 +165,7 @@ erDiagram
     campaigns ||--o{ jobs : "generated by"
     jobs ||--o{ job_items : "one per day"
     content_items ||--o{ evaluations : "scored by judge"
-    content_items ||--o{ approval_events : "human decisions"
+    content_items ||--o{ approval_events : "your decisions"
     content_items ||--o{ publishing_events : "publish attempts"
     content_items ||--o{ engagement_metrics : measured
     content_items ||--o{ content_media : uses
@@ -330,128 +174,102 @@ erDiagram
     campaigns |o--o{ campaigns : "optimized from"
 ```
 
-Plus `audit_log` (every automated step and human decision) and `settings_kv`.
-
-### Content state machine
-
-```mermaid
-stateDiagram-v2
-    [*] --> Generating
-    Generating --> ValidationFailed: blocking check fails
-    Generating --> ReadyForReview: checks pass
-    ValidationFailed --> ReadyForReview: edit / regenerate
-    ReadyForReview --> Approved: approve (hash recorded)
-    ReadyForReview --> Rejected: reject (reason required)
-    ReadyForReview --> ReadyForReview: request revision
-    Approved --> ReadyForReview: edited → approval voided
-    Rejected --> Approved: re-approve
-    Approved --> Published: publish gate passes
-    Published --> Measured: metrics loaded
-    Measured --> [*]
-```
+Plus `audit_log`, a record of every automatic step and human decision.
 
 ---
 
-## 7. "If this were real"
+## Using the app
 
-**Going live (days, not weeks).**
-- Set `PUBLISHING_MODE=live`, a long-lived token and `IG_USER_ID`, and set `PUBLIC_BASE_URL` (or add media by public URL). The Graph API adapter, quota checks and Insights ingestion are already built and wired ([GO_LIVE.md](docs/GO_LIVE.md)).
-- Add a scheduler that publishes approved items at their `scheduled_at` time. Times are already planned and stored.
+Inside a campaign, follow the tabs left to right: **Overview → Generate → Review → Publish → Results → Improve**. Each tab shows ✓ when done, or a count when it needs you (*Review 7*).
 
-**Media.**
-- Per-post media selection already exists (Media library → Choose media). Next: sync the library from the resort's DAM or an S3 bucket, and suggest the best-matching asset for each visual brief automatically.
-- Optionally generate stand-in visuals with an image/video model, still picked by a human.
+- **Review**: an Instagram-style preview with an **العربية / English** switch, the judge's scores and reasons, and **Approve & next**.
+- **Publish**: each post shows a checklist (approved, media chosen, sent) and the exact Instagram API calls.
+- **Results → Improve**: what worked, the recommended new mix, and one click to generate next week.
 
-**Measurement.**
-- Replace the simulator with Insights (automatic for live posts).
-- Run 2–4 weeks before trusting the optimizer: real n is small, so keep the floors.
-- Move to a constrained Thompson sampler once there are 50+ posts.
-- Track bookings via UTM links, so the objective can become revenue rather than saves.
-
-**Quality.**
-- Calibrate the judge against 50–100 native-speaker ratings, and use a 2–3 model jury for borderline items.
-- Feed past top performers to the copywriter as few-shot examples (this is the point where retrieval starts to pay).
-
-**Operations.**
-- Add auth and roles (marketer, approver).
-- Move to Postgres plus a job queue for multiple brands.
-- Use secret storage for tokens and refresh them before the 60-day expiry.
-- Add tracing per LLM call, and cost budgets and alerts.
-
-**Governance.**
-- Keep the human gate.
-- Log every decision (already in the audit log).
-- Get a legal review of claims, and bring in Meta's branded-content rules for partnerships.
+The top bar always shows whether AI is **live or demo** and publishing is **dry run or LIVE**. Everything is also available as JSON under `/api/*`.
 
 ---
 
-## 8. Repository map
+## Results
+
+A real Gemini run: 14 posts, one normal week, then one week improved from its results.
+
+| Metric | Result | How it's measured |
+|---|---|---|
+| **Brand consistency** | **4.45 / 5** (± 0.18) | Scored by a separate judge model against a fixed rubric |
+| **Arabic quality** | **4.10 / 5** (± 0.47) | Average of fluency (4.11) and naturalness (4.09); naturalness marks down Arabic that sounds translated |
+| Self-grading bias | +0.41 | The same posts scored by the writer model instead. That's why the judge is separate |
+| **Improvement, real loop** | Saves **2.12% → 2.85% (+34%)**; engagement 7.27% → 8.22% (+13%) | Two generated weeks, simulated audience, 7 posts each (a direction, not proof) |
+| **Improvement, 100 simulations** | **Ours +21.6%** (keeps 3.8 of 4 topics) · no optimizer +0.9% · bandit +27.7% (keeps 2.9 of 4) · perfect knowledge +71.9% | 10 hidden audiences × 10 seeds, 4 weeks each, 95% confidence |
+| **Cost and speed** | **$0.0015 per post** (~9.1k tokens; free on the free tier) · 1.6 s per AI call · 14 s per post overall | Token counts from the API; the 14 s is mostly free-tier waiting |
+| **Autonomy** | **81.6%** of actions run on their own (62 vs 14) | Counted from the run. The only human step is approve/reject |
+
+![Optimizer vs alternatives over 100 simulations](benchmarks/uplift.png)
+
+**Read these honestly:**
+- **Engagement is simulated**, since there's no real Instagram account yet. The simulated audience reacts to format, time, call to action and Reel length, and the optimizer can't see how it works. [Details](docs/RESEARCH.md)
+- **Scores come from an AI judge.** A blind rating sheet for native Arabic speakers is ready (`benchmarks/arabic_rating_sheet.csv`). Fill it in and the human-vs-judge agreement shows up here automatically.
+- **Why not the bandit, which scored higher?** It drops brand topics. For a brand account, staying consistent is part of the goal.
+
+Full table: [benchmarks/results.md](benchmarks/results.md).
+
+---
+
+## Choices and limits
+
+| I chose | Over | Because |
+|---|---|---|
+| A plain Python workflow | LangGraph / CrewAI | The steps are known and a human must approve; easier to test and predict cost |
+| Code deciding the mix | Asking the AI to follow quotas | AI often misses quotas, and the optimizer's changes must land exactly |
+| A separate judge model | Self-grading | Self-grading inflated scores by 0.41 |
+| One automatic rewrite | Rewriting until it's good | Gains flatten fast and each try costs quota |
+| A cautious optimizer | A pure bandit | Keeps every brand topic and is easy to explain |
+| SQLite | Postgres + a queue | Nothing to run or manage for one brand |
+
+**Limits today:**
+- Engagement is simulated until live publishing is on.
+- The judge hasn't been checked against native speakers yet.
+- No images or videos are generated: the AI writes visual briefs and a person picks real media.
+- Single user, no login.
+
+**Assumptions:** Insta Bay is fictional. Its facts come only from the brand file, so the AI can't invent prices, awards or amenities. Audiences are Egyptian, GCC and European travellers, each with its own Arabic style.
+
+---
+
+## If this were real
+
+1. **Go live (days, not weeks).** Add a token and account ID, add media by URL or through the tunnel, and schedule approved posts at their planned times. The Instagram code, quota checks and Insights are already built ([guide](docs/GO_LIVE.md)).
+2. **Measure for real.** Use Instagram Insights instead of the simulator, run 2–4 weeks before trusting the optimizer, and track bookings with UTM links so the goal becomes revenue.
+3. **Check the judge.** Get 50–100 ratings from native speakers, and use 2–3 judge models on borderline posts.
+4. **Make it multi-client.** Login and roles, Postgres and a job queue, secure token storage with refresh before the 60-day expiry, and cost alerts.
+5. **Keep the human gate.** Plus a legal review of claims.
+
+---
+
+<details>
+<summary><b>Where things are in the code</b></summary>
 
 ```
 app/
-├── brand/          Brand strategist (brief → BrandIdentity) and loader
-├── planner/        slot_plan.py (deterministic mix/sequence) · planner.py (LLM ideas)
-├── generator/      Copywriter & Reel director · revision.py (judge → revise loop)
-├── evaluator/      validator.py (hard rules) · llm_evaluator.py (independent judge)
-├── approval/       Hash-bound human approval
-├── publishing/     graph_plan.py (shared gates + request plan) · mock_instagram.py (dry run) · meta_graph.py (live)
-├── analytics/      simulator.py (simulated audience) · meta_insights.py (live) · engine.py · portfolio.py (dashboard)
-├── media/          Media library: format rules (Feed 1 image · Reel 1 video · Carousel 2–10), public URLs
-├── optimizer/      Bounded, explainable mix/time optimizer
-├── services/       marketing_service.py: jobs, retries, pacing, audit log (the app's single entry point)
-├── core/           config, Gemini client (pacing, 429 handling, token accounting), hashing, orchestrator facade
-├── storage/        SQLite schema + repository
-├── schemas/        Pydantic contracts for every hand-off
-└── web/            FastAPI routes (HTML + /api), Jinja templates, design system (static/style.css), JS-free charts
-prompts/            All LLM prompts, as editable markdown templated from the brand
-data/brand/         brief.md (input) · instabay.json (generated, human-edited brand)
-benchmarks/         run_benchmark.py · results.md/json · uplift.png · runs/ (history)
-scripts/            export_deliverables.py (BRAND.md + sample week from live data)
-docs/               Architecture, research, decisions, go-live, brief coverage, UX checklist
-tests/              unit · integration (UI click-through) · e2e (full lifecycle)
+├── brand/          Brief → brand
+├── planner/        slot_plan.py (the mix, in code) · planner.py (AI ideas)
+├── generator/      Copywriter & Reel director · revision.py (one rewrite)
+├── evaluator/      validator.py (hard rules) · llm_evaluator.py (judge)
+├── approval/       Fingerprint-locked approval
+├── publishing/     graph_plan.py (shared checks) · mock_instagram.py (dry run) · meta_graph.py (live)
+├── analytics/      simulator.py (simulated audience) · meta_insights.py (live)
+├── optimizer/      Next week's mix and times
+├── services/       marketing_service.py: jobs, retries, speed limits, audit log
+├── core/           Settings, Gemini client, hashing
+├── storage/        SQLite
+├── schemas/        Typed data passed between steps
+└── web/            Pages, API, styles
+prompts/            Every AI prompt, as editable markdown
+benchmarks/         run_benchmark.py and results
+docs/               The deeper documents below
+tests/              Unit, integration and end-to-end
 ```
 
----
+</details>
 
-## 9. Assumptions, trade-offs & limitations
-
-**Assumptions.**
-- Insta Bay is fictional.
-- Its facts (amenities, location) come only from the brand file, and the copy is forbidden from inventing prices, awards or amenities.
-- The audience splits into Egyptian domestic travellers, GCC visitors and European tourists, each with its own Arabic register.
-
-**Trade-offs.**
-
-| Chose | Over | Because |
-|---|---|---|
-| Plain-Python workflow | Agent frameworks (LangGraph / CrewAI) | Known pipeline with a mandatory human gate; easier to test and to cost |
-| Mix decided in code | Asking the LLM to follow quotas | LLMs miss quotas, and the optimizer's changes must land exactly |
-| Cross-model judge | Self-evaluation | Measured +0.41 self-grading inflation |
-| One automatic revision | Unbounded refinement | Quality gains flatten quickly; free-tier quota matters |
-| Constrained optimizer | Pure bandit | Keeps the brand's pillar mix; explainable to a marketer |
-| SQLite + background thread | Queue + Postgres | Zero-ops for a single brand |
-
-**Limitations (honest).**
-- Engagement is simulated until live publishing is switched on.
-- Judge scores have not yet been validated against native speakers (the rating sheet is ready).
-- The free-tier judge (about 5 requests/minute) makes a 7-day campaign take about 2 minutes.
-- No image or video is generated: the AI writes visual briefs and storyboards, and a person picks real media from the library.
-- Single user, no auth.
-
-The full brief → implementation coverage, including the gaps found in the audit and how each was fixed, is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
-
----
-
-## 10. Documentation index
-
-| Document | Contents |
-|---|---|
-| [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Every brief requirement → where it is met; audit gaps and fixes |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, data flow, state, runtime |
-| [docs/RESEARCH.md](docs/RESEARCH.md) | Approach & research note: sources, what was adopted and rejected, and why |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Engineering decisions and accepted trade-offs |
-| [docs/GO_LIVE.md](docs/GO_LIVE.md) | Switching to the real Instagram Graph API |
-| [docs/BRAND.md](docs/BRAND.md) | One-page brand identity (generated from the brand file) |
-| [data/sample_outputs/](data/sample_outputs/) | One-week bilingual calendar with a full Reel concept |
-| [docs/UX_CHECKLIST.md](docs/UX_CHECKLIST.md) | UX acceptance criteria and the tests that verify them |
-| [CHANGELOG.md](CHANGELOG.md) | What changed and why |
+**Read more:** [Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/DECISIONS.md) · [Research](docs/RESEARCH.md) · [Going live](docs/GO_LIVE.md) · [Brand page](docs/BRAND.md) · [Sample week](data/sample_outputs/) · [Brief coverage](docs/REQUIREMENTS.md) · [Changelog](CHANGELOG.md)

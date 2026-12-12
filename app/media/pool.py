@@ -6,7 +6,7 @@ Shared by the dry-run and live publishers so both enforce exactly the same media
 from __future__ import annotations
 
 from pathlib import PurePath
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 from app.schemas.campaign import ContentFormat
 from app.schemas.media import MediaAsset, MediaKind, MediaSource
@@ -51,10 +51,15 @@ def is_public_http_url(url: str) -> bool:
     return parsed.scheme in ("http", "https") and bool(parsed.netloc)
 
 
+def file_path_url(filename: str) -> str:
+    """URL path of a local media file (percent-encoded, so scanned names with spaces still work)."""
+    return f"{MEDIA_ROUTE}/{quote(filename, safe='/')}"
+
+
 def preview_url(asset: MediaAsset) -> str:
     """URL the browser uses to show the asset inside this app."""
     if asset.source == MediaSource.UPLOAD:
-        return f"{MEDIA_ROUTE}/{asset.filename}"
+        return file_path_url(asset.filename)
     return asset.url
 
 
@@ -62,13 +67,13 @@ def public_url(asset: MediaAsset, public_base_url: str) -> str:
     """URL Meta's servers fetch. Empty for an upload when no PUBLIC_BASE_URL is configured."""
     if asset.source == MediaSource.UPLOAD:
         base = public_base_url.strip().rstrip("/")
-        return f"{base}{MEDIA_ROUTE}/{asset.filename}" if base else ""
+        return f"{base}{file_path_url(asset.filename)}" if base else ""
     return asset.url
 
 
 def plan_url(asset: MediaAsset, public_base_url: str) -> str:
     """URL shown in the (dry-run) request plan: the public URL, or a clear placeholder."""
-    return public_url(asset, public_base_url) or f"{PLACEHOLDER_BASE}{MEDIA_ROUTE}/{asset.filename}"
+    return public_url(asset, public_base_url) or f"{PLACEHOLDER_BASE}{file_path_url(asset.filename)}"
 
 
 def selection_problems(content_format: ContentFormat, assets: list[MediaAsset]) -> list[str]:

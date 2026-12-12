@@ -49,6 +49,9 @@ class Settings:
     ig_daily_publish_limit: int = 50
     public_base_url: str = ""  # public address of this app, so Meta can fetch uploaded media files
     media_dir: Path = PROJECT_ROOT / "data" / "media"
+    # Requests arriving through a tunnel / proxy may only fetch /media-files/* unless this is true
+    # (the console has no login, so exposing it publicly would let anyone approve or publish).
+    allow_remote_ui: bool = False
 
     def estimate_cost_usd(self, input_tokens: int, output_tokens: int) -> float:
         """Pay-as-you-go equivalent cost from configured per-million token prices."""
@@ -125,4 +128,5 @@ def load_settings(env_file: Path | None = None) -> Settings:
         ig_daily_publish_limit=int(os.getenv("IG_DAILY_PUBLISH_LIMIT", "50")),
         public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/"),
         media_dir=_resolve(os.getenv("MEDIA_DIR", "data/media")),
+        allow_remote_ui=os.getenv("ALLOW_REMOTE_UI", "").strip().lower() in ("1", "true", "yes"),
     )

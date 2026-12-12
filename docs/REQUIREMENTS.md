@@ -38,12 +38,12 @@ Traceability from every requirement in `InstaBay_AI_Challenge_Brief.docx` to whe
 | Deliverable | Location |
 |---|---|
 | Repo + README (setup, architecture, assumptions, trade-offs) | [README.md](../README.md) |
-| Benchmark table | README §3, `benchmarks/results.md`, `benchmarks/results.json`, `benchmarks/uplift.png` |
+| Benchmark table | README “Results”, `benchmarks/results.md`, `benchmarks/results.json`, `benchmarks/uplift.png` |
 | Approach & research note | [RESEARCH.md](RESEARCH.md) |
-| 3–5 min video walkthrough | **To record** — suggested script in README §6 |
+| 3–5 min video walkthrough | **To record** — use the slide deck / README diagrams as the outline |
 | One-week bilingual calendar + full Reel concept | `data/sample_outputs/sample_campaign_output.md` (exported from a live campaign by `scripts/export_deliverables.py`) |
 | One-page brand identity | [BRAND.md](BRAND.md) (rendered from the brand JSON) |
-| "If this were real" note | README §5 |
+| "If this were real" note | README “If this were real” |
 
 ## UX / navigation issues found and fixed
 
