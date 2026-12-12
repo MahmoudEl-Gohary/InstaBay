@@ -16,10 +16,12 @@ from app.core.config import PROJECT_ROOT
 from app.core.llm_client import create_llm_client
 from app.schemas.operations import JobStatus, PublishingStatus
 from app.services.marketing_service import MarketingService, display_status_for_item
+from app.web.ui_helpers import register_ui_helpers
 
 
 _TEMPLATES_DIR = PROJECT_ROOT / "app" / "web" / "templates"
 templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
+register_ui_helpers(templates)
 router = APIRouter(tags=["html"])
 
 _ARABIC_RE = re.compile(r"[\u0600-\u06FF]")

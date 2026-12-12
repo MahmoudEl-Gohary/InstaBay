@@ -1,154 +1,126 @@
 {
   "brand_name": "Insta Bay",
   "location": "Hurghada, Red Sea, Egypt",
-  "positioning": "A relaxed-luxury beach resort and spa on the Red Sea where every sun-drenched moment is effortlessly post-worthy.",
-  "mission": "To create immersive, photogenic coastal escapes that blend world-class Red Sea diving and wellness with laid-back luxury for travelers from Egypt, the GCC, and Europe.",
+  "positioning": "A relaxed-luxury beachfront resort and spa on the Red Sea in Hurghada where effortless coastal calm meets share-worthy moments from sunrise reef swims to golden-hour shoreline dining.",
+  "mission": "Deliver unhurried Red Sea hospitality—blending vibrant marine discovery, restorative spa rituals, and warm Egyptian welcome—so every stay feels restorative and naturally worth sharing.",
   "personality_traits": [
-    "Vibrant",
-    "Relaxed",
-    "Luxurious",
-    "Photogenic",
-    "Welcoming"
+    "Sun-warmed and welcoming",
+    "Understatedly refined",
+    "Curious about the Red Sea",
+    "Visually intentional without feeling staged"
   ],
   "audience_segments": [
     {
       "name": "Egyptian Domestic Travelers",
-      "description": "Affluent urbanites and families seeking weekend getaways or summer vacations close to home.",
-      "primary_languages": [
-        "Arabic",
-        "English"
-      ],
-      "arabic_register": "Modern Standard Arabic mixed with friendly Egyptian dialect",
-      "key_motivators": [
-        "Weekend luxury escapes",
-        "Family-friendly amenities",
-        "Instagrammable beach aesthetics"
-      ]
+      "description": "Cairo and Alexandria professionals, couples, and families seeking a quick Red Sea weekend reset with great food, calm beaches, and effortless hospitality.",
+      "primary_languages": ["Arabic", "English"],
+      "arabic_register": "Warm Egyptian-leaning colloquial-MSA blend (natural, friendly, unforced).",
+      "key_motivators": ["Weekend escape", "Warm Egyptian hospitality", "Family-friendly beach calm", "Golden-hour aesthetics"]
     },
     {
       "name": "GCC Visitors",
-      "description": "Families and couples from Gulf countries seeking private beach villas, halal luxury, and cooler coastal weather.",
-      "primary_languages": [
-        "Arabic",
-        "English"
-      ],
-      "arabic_register": "Khaleeji-friendly Modern Standard Arabic",
-      "key_motivators": [
-        "Privacy and spacious suites",
-        "High-end hospitality",
-        "Scenic Red Sea views"
-      ]
+      "description": "Travelers from Saudi Arabia, UAE, and Kuwait looking for private coastal relaxation, refined spa experiences, and family-oriented beachfront comfort.",
+      "primary_languages": ["Arabic", "English"],
+      "arabic_register": "Gulf-friendly Modern Standard Arabic (polished, welcoming, privacy-conscious).",
+      "key_motivators": ["Privacy and comfort", "Spa and wellness", "Sea-view dining", "Seamless service"]
     },
     {
       "name": "European Tourists",
-      "description": "Sun-seekers, scuba divers, and wellness enthusiasts looking for Red Sea marine life and relaxation.",
-      "primary_languages": [
-        "English",
-        "German"
-      ],
-      "arabic_register": "Not applicable",
-      "key_motivators": [
-        "World-class diving and snorkeling",
-        "Sunny weather",
-        "Value luxury spa treatments"
-      ]
+      "description": "Sun-seekers and diving/snorkeling enthusiasts from Germany, UK, and Central Europe drawn to crystal-clear Red Sea reefs and year-round warmth.",
+      "primary_languages": ["English"],
+      "arabic_register": "Simple, clear Modern Standard Arabic for secondary bilingual captions.",
+      "key_motivators": ["Snorkeling and coral reefs", "Year-round sunshine", "Relaxed-luxury value", "Authentic coastal atmosphere"]
     }
   ],
   "tone_of_voice": [
-    "Aspirational",
-    "Warm",
-    "Effortless",
-    "Inviting"
+    "Warm, inviting, and sensory without sounding salesy",
+    "Calm confidence: short, evocative sentences rather than hype",
+    "Hospitality-first: speaks to how a moment feels, not just what it looks like"
   ],
   "preferred_vocabulary": [
-    "Turquoise waters",
-    "Relaxed luxury",
-    "Red Sea escape",
-    "Sun-drenched",
-    "Post-worthy",
-    "Coastal sanctuary"
+    "turquoise",
+    "Red Sea",
+    "golden hour",
+    "reef",
+    "unhurried",
+    "shoreline",
+    "sanctuary",
+    "sea breeze",
+    "Hurghada",
+    "moment"
   ],
   "words_and_claims_to_avoid": [
-    "Cheap",
-    "Budget",
-    "Ordinary",
-    "Best resort in Egypt (use experiential phrasing instead)"
+    "cheapest",
+    "50% off",
+    "guaranteed lowest price",
+    "#1 resort in the world",
+    "award-winning Michelin",
+    "free unlimited flights",
+    "book now or miss out forever",
+    "luxury overload"
   ],
   "content_pillars": [
     {
-      "name": "Red Sea Wonder",
-      "description": "Showcasing crystal-clear turquoise waters, vibrant coral reefs, snorkeling, and diving experiences.",
-      "objective": "Highlight the natural marine beauty and outdoor adventure.",
+      "name": "Red Sea & Reef Discovery",
+      "description": "Snorkeling, house-reef marine life, clear turquoise shallows, and responsible sea exploration guides.",
+      "objective": "Drive saves and shares through practical Red Sea guides and underwater storytelling.",
       "target_share_pct": 30
     },
     {
-      "name": "Relaxed Luxury & Wellness",
-      "description": "Spa treatments, beachfront lounging, sunset yoga, and serene resort architecture.",
-      "objective": "Position the resort as a tranquil sanctuary for recharging.",
-      "target_share_pct": 30
+      "name": "Relaxed-Luxury Stays & Spa",
+      "description": "Sunlit suites, beachfront cabanas, spa rituals, and slow-morning resort routines.",
+      "objective": "Build brand aspiration and direct stay consideration among GCC and domestic guests.",
+      "target_share_pct": 25
     },
     {
-      "name": "Every Moment Worth Posting",
-      "description": "Aesthetic food and drink, golden hour spots, and photogenic resort corners designed for social sharing.",
-      "objective": "Drive user-generated content and inspire saves and shares.",
-      "target_share_pct": 40
+      "name": "Golden Hour & Dining",
+      "description": "Sunset shoreline views, coastal dining tables, fresh seafood, and evening ambiance.",
+      "objective": "Maximize emotional engagement, likes, and aesthetic brand recall.",
+      "target_share_pct": 25
+    },
+    {
+      "name": "Local Hurghada & Guest Moments",
+      "description": "Micro-itineraries, packing tips, seasonal weather notes, and authentic guest-perspective moments.",
+      "objective": "Encourage comments, saves, and planning intent.",
+      "target_share_pct": 20
     }
   ],
   "visual_direction": {
-    "photography": "Bright, sun-drenched imagery highlighting vibrant blues and warm neutrals.",
-    "video_style": "Smooth, rhythmic transitions for Reels featuring tranquil waves and lifestyle moments.",
-    "color_palette": "Turquoise blue, sandy beige, crisp white, and golden sunset hues."
+    "palette": "Warm sand (#F5EFE6), sunlit limestone, deep sea slate, and natural Red Sea turquoise accents.",
+    "lighting": "Natural morning clarity for reef/water shots; warm golden-hour sidelight for dining and cabanas.",
+    "composition": "Uncluttered framing, candid human scale (feet in the shallows, morning coffee by the sea), minimal text overlays."
   },
   "language_guidelines": {
-    "arabic_register": "Modern Standard Arabic with warm Egyptian hospitality touches",
+    "arabic_register": "Natural, warm Modern Standard Arabic blended with light, inviting Egyptian hospitality phrasing—never stiff machine translation.",
     "arabic_style_rules": [
-      "Keep sentences concise and inviting",
-      "Use culturally resonant hospitality phrasing",
-      "Incorporate relevant emojis naturally"
+      "Write Arabic as an independent creative adaptation that evokes sensory warmth.",
+      "Avoid literal word-for-word translation of English idioms.",
+      "Keep sentences crisp and readable on mobile (2-4 short lines)."
     ],
-    "english_register": "Polished, evocative, and modern conversational English",
+    "english_register": "Editorial, calm, and understated coastal luxury English.",
     "english_style_rules": [
-      "Use sensory adjectives",
-      "Keep captions engaging with a clear hook",
-      "Avoid overly formal corporate jargon"
+      "Lead with a sensory hook or calm observation.",
+      "Use active verbs and specific coastal details instead of generic adjectives.",
+      "Close with one clear, low-pressure CTA."
     ],
-    "translation_policy": "Transcreate rather than translate word-for-word to maintain emotional resonance across languages."
+    "translation_policy": "Arabic and English captions must convey the same campaign message and CTA while using culturally natural phrasing in each language."
   },
   "hashtag_strategy": {
-    "branded_tags": [
-      "#InstaBay",
-      "#InstaBayRedSea",
-      "#WorthPostingInstaBay"
-    ],
-    "destination_tags": [
-      "#Hurghada",
-      "#RedSea",
-      "#EgyptTravel",
-      "#RedSeaRiviera"
-    ],
-    "niche_tags": [
-      "#RedSeaDiving",
-      "#LuxuryBeachResort",
-      "#CoastalSanctuary",
-      "#TravelEgypt"
-    ],
-    "arabic_tags": [
-      "#الغردقة",
-      "#البحر_الأحمر",
-      "#منتجعات_مصر",
-      "#سياحة_مصر"
-    ],
-    "max_hashtags_per_post": 15
+    "branded_tags": ["#InstaBayHurghada", "#InstaBayRedSea", "#EveryMomentWorthPosting"],
+    "destination_tags": ["#Hurghada", "#RedSeaEgypt", "#VisitEgypt", "#RedSea"],
+    "niche_tags": ["#RedSeaSnorkeling", "#CoastalSanctuary", "#BeachResortLife", "#SlowTravelEgypt"],
+    "arabic_tags": ["#الغردقة", "#البحر_الأحمر", "#انستا_باي", "#سياحة_مصر"],
+    "max_hashtags_per_post": 10
   },
-  "posting_cadence": "1 feed post daily, 3-5 Instagram Stories daily, 3 Reels per week",
+  "posting_cadence": "5 to 7 posts per week: 3 Reels, 2 Carousels, and 2 Feed Posts scheduled around 12:30 PM and 7:30 PM Cairo time (EET).",
   "marketing_objectives": [
-    "Increase brand awareness among GCC and European travelers",
-    "Drive direct bookings through Instagram traffic",
-    "Encourage user-generated content and organic tagging"
+    "Establish a consistent, recognizable Red Sea relaxed-luxury identity on Instagram.",
+    "Grow saves and shares through practical Hurghada and reef guides.",
+    "Convert high-intent seasonal travelers across Egyptian, GCC, and European segments."
   ],
   "factual_constraints": [
-    "Must accurately represent Hurghada and Red Sea geography",
-    "Do not misrepresent all-inclusive or spa packages without confirmation",
-    "Ensure diving and snorkeling claims align with certified safety standards"
+    "Do not invent room rates, discounts, or promotional pricing unless explicitly provided in the campaign brief.",
+    "Do not claim third-party awards, certifications, or rankings.",
+    "Do not fabricate unverified amenities such as helipads, indoor ski slopes, or Michelin-starred restaurants."
   ]
 }
