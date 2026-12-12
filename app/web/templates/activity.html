@@ -1,25 +1,32 @@
 {% extends "base.html" %}
+{% from "_macros.html" import empty_state with context %}
 {% block title %}Activity log — Insta Bay{% endblock %}
 {% block content %}
 <h1>Activity log</h1>
 <p class="muted">Showing latest {{ events|length }} audit events from SQLite.</p>
 {% if events %}
-<table>
-    <thead><tr><th>ID</th><th>Timestamp (UTC)</th><th>Actor</th><th>Event</th><th>Entity</th><th>Details</th></tr></thead>
-    <tbody>
-    {% for ev in events %}
-        <tr>
-            <td>{{ ev.id }}</td>
-            <td>{{ ev.ts[:19] }}</td>
-            <td>{{ ev.actor }}</td>
-            <td>{{ ev.event }}</td>
-            <td>{{ ev.entity_type }}: <code>{{ ev.entity_id }}</code></td>
-            <td><code>{{ ev.detail_json }}</code></td>
-        </tr>
-    {% endfor %}
-    </tbody>
-</table>
+<div class="table-wrap">
+    <table>
+        <thead><tr><th>Time</th><th>Actor</th><th>Event</th><th>Entity</th><th>Raw</th></tr></thead>
+        <tbody>
+        {% for ev in events %}
+            <tr>
+                <td title="{{ ev.ts }}">{{ ev.ts | time_ago }}</td>
+                <td>{{ ev.actor }}</td>
+                <td>{{ ev | humanize_event }}</td>
+                <td>{{ ev.entity_type }}: <code>{{ ev.entity_id }}</code></td>
+                <td>
+                    <details style="margin:0; padding:4px 8px;">
+                        <summary>JSON</summary>
+                        <pre>{{ ev.detail_json }}</pre>
+                    </details>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
 {% else %}
-<p class="muted">No events recorded yet.</p>
+{{ empty_state("No events recorded yet.", "New campaign", "/campaigns/new") }}
 {% endif %}
 {% endblock %}

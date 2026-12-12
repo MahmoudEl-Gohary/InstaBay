@@ -1,16 +1,23 @@
 {% extends "base.html" %}
 {% block title %}Confirm Live Publish — Insta Bay{% endblock %}
 {% block content %}
-<h1>Confirm Live Instagram Publish</h1>
-<div class="notice notice-error">
+<h1>Confirm live Instagram publish</h1>
+<div class="callout callout-bad" role="alert">
     <strong>Warning:</strong> You are about to publish to a live Instagram Business account via Meta Graph API.
 </div>
-<p><strong>Content ID:</strong> <code>{{ item.content_id }}</code> | <strong>Pillar:</strong> {{ item.pillar }} | <strong>Format:</strong> {{ item.content_format.value }}</p>
-<p><strong>Content hash:</strong> <code>{{ item.content_hash }}</code></p>
-
-<form method="post" action="/content/{{ item.content_id }}/publish" class="inline-form">
-    <input type="hidden" name="confirmed_live" value="1">
-    <button type="submit" class="btn-primary">Confirm and publish live</button>
-</form>
-<a class="btn" href="/campaigns/{{ item.campaign_id }}/publish">Cancel</a>
+<div class="card">
+    <dl class="kv">
+        <dt>Content ID</dt><dd><code>{{ item.content_id }}</code></dd>
+        <dt>Pillar</dt><dd>{{ item.pillar }}</dd>
+        <dt>Format</dt><dd>{{ item.content_format.value }}</dd>
+        <dt>Content hash</dt><dd><code>{{ item.content_hash }}</code></dd>
+    </dl>
+    <div class="row" style="margin-top: 16px;">
+        <form method="post" action="/content/{{ item.content_id }}/publish" class="inline-form">
+            <input type="hidden" name="confirmed_live" value="1">
+            <button type="submit" class="btn-danger">Confirm and publish live</button>
+        </form>
+        <a class="btn" href="/campaigns/{{ item.campaign_id }}/publish">Cancel</a>
+    </div>
+</div>
 {% endblock %}

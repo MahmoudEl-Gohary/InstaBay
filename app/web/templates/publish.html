@@ -1,61 +1,74 @@
 {% extends "base.html" %}
+{% from "_macros.html" import badge with context %}
 {% block title %}Publish — {{ campaign.name }}{% endblock %}
 {% block content %}
 <h1>Publish: {{ campaign.name }}</h1>
-<p>
-    <strong>Publishing mode:</strong> {{ publishing_mode }}
-    | <strong>Published in last 24h:</strong> {{ published_last_24h }}
-    | <strong>Meta Graph credentials:</strong> {{ "Configured" if meta_enabled else "Not set (dry run only)" }}
-</p>
+<div class="row" style="margin-bottom: 12px;">
+    {% if publishing_mode == "live" %}
+        <span class="badge badge-bad">Mode: live</span>
+    {% else %}
+        <span class="badge badge-muted">Mode: {{ publishing_mode }}</span>
+    {% endif %}
+    <span class="chip">Published in last 24h: {{ published_last_24h }}</span>
+    {% if meta_enabled %}
+        <span class="badge badge-ok">Meta credentials: Configured</span>
+    {% else %}
+        <span class="badge badge-muted">Meta credentials: Not set (dry run only)</span>
+    {% endif %}
+</div>
 
-<div class="section-box">
+<div class="card row">
     <form method="post" action="/campaigns/{{ campaign.campaign_id }}/publish-approved" class="inline-form">
-        <button type="submit" class="btn-primary">Publish all approved ({{ ready_to_publish_count }})</button>
+        <button type="submit" class="btn-primary" {% if ready_to_publish_count == 0 %}disabled{% endif %}>
+            Publish all approved ({{ ready_to_publish_count }})
+        </button>
     </form>
     <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/results">Next: View results</a>
 </div>
 
-<table>
-    <thead>
-        <tr>
-            <th>Day</th>
-            <th>Pillar</th>
-            <th>Format</th>
-            <th>Status</th>
-            <th>Approval valid?</th>
-            <th>Last publish result</th>
-            <th>Action</th>
-        </tr>
-    </thead>
-    <tbody>
-    {% for r in rows %}
-        <tr>
-            <td>{{ r.item.day_number }}</td>
-            <td>{{ r.item.pillar }}</td>
-            <td>{{ r.item.content_format.value }}</td>
-            <td>{{ r.status_label }}</td>
-            <td>
-                {% if r.is_approved %}<span class="ok-text">Yes (hash verified)</span>
-                {% else %}<span class="muted">No</span>{% endif %}
-            </td>
-            <td>
-                {% if r.publishing %}
-                    {{ r.publishing.status.value }}
-                    {% if r.publishing.media_id %}(<code>{{ r.publishing.media_id }}</code>){% endif %}
-                    {% if r.publishing.error_message %}<div class="error-text">{{ r.publishing.error_message }}</div>{% endif %}
-                {% else %}Not published{% endif %}
-            </td>
-            <td>
-                {% if r.is_approved and (not r.publishing or r.publishing.status.value != "published") %}
-                <form method="post" action="/content/{{ r.item.content_id }}/publish" class="inline-form">
-                    <button type="submit">Send (dry run)</button>
-                </form>
-                {% else %}
-                <a href="/content/{{ r.item.content_id }}">Open review</a>
-                {% endif %}
-            </td>
-        </tr>
-    {% endfor %}
-    </tbody>
-</table>
+<div class="table-wrap">
+    <table>
+        <thead>
+            <tr>
+                <th>Day</th>
+                <th>Pillar</th>
+                <th>Format</th>
+                <th>Status</th>
+                <th>Approval</th>
+                <th>Last publish result</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for r in rows %}
+            <tr>
+                <td>{{ r.item.day_number }}</td>
+                <td>{{ r.item.pillar }}</td>
+                <td>{{ r.item.content_format.value.replace("_", " ").title() }}</td>
+                <td>{{ badge(r.status_label) }}</td>
+                <td>
+                    {% if r.is_approved %}<span class="badge badge-ok" title="Content hash verified">Approved</span>
+                    {% else %}<span class="badge badge-muted">Not approved</span>{% endif %}
+                </td>
+                <td>
+                    {% if r.publishing %}
+                        {{ badge(r.publishing.status.value) }}
+                        {% if r.publishing.media_id %}<div class="muted"><code>{{ r.publishing.media_id }}</code></div>{% endif %}
+                        {% if r.publishing.error_message %}<div class="error-text" style="font-size:12px;">{{ r.publishing.error_message }}</div>{% endif %}
+                    {% else %}<span class="muted">Not published</span>{% endif %}
+                </td>
+                <td>
+                    {% if r.is_approved and (not r.publishing or r.publishing.status.value != "published") %}
+                    <form method="post" action="/content/{{ r.item.content_id }}/publish" class="inline-form">
+                        <button type="submit">{% if publishing_mode == "live" %}Send (live){% else %}Send (dry run){% endif %}</button>
+                    </form>
+                    {% else %}
+                    <a href="/content/{{ r.item.content_id }}">Open review</a>
+                    {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
 {% endblock %}

@@ -2,25 +2,41 @@
 {% block title %}Settings — Insta Bay{% endblock %}
 {% block content %}
 <h1>Settings</h1>
-<table>
-    <tbody>
-        <tr><th>LLM mode</th><td>{{ "Live Gemini available" if settings.is_live_llm_enabled else "Offline demo only" }}</td></tr>
-        <tr><th>GEMINI_API_KEY</th><td>{{ "Set (hidden)" if settings.is_live_llm_enabled else "Not set" }}</td></tr>
-        <tr><th>Generator model</th><td><code>{{ settings.gemini_model }}</code></td></tr>
-        <tr><th>Judge model</th><td><code>{{ settings.effective_judge_model }}</code></td></tr>
-        <tr><th>Evaluation pass threshold</th><td>{{ settings.eval_pass_threshold }}</td></tr>
-        <tr><th>Max automatic revisions</th><td>{{ settings.max_revisions }}</td></tr>
-        <tr><th>Publishing mode</th><td>{{ settings.publishing_mode }}</td></tr>
-        <tr><th>META_ACCESS_TOKEN</th><td>{{ "Set (hidden)" if settings.meta_access_token else "Not set" }}</td></tr>
-        <tr><th>IG_USER_ID</th><td>{{ "Set (hidden)" if settings.ig_user_id else "Not set" }}</td></tr>
-        <tr><th>Graph API version</th><td><code>{{ settings.meta_graph_version }}</code></td></tr>
-        <tr><th>Database path</th><td><code>{{ settings.database_path }}</code></td></tr>
-    </tbody>
-</table>
 
-<div class="section-box">
-    <form method="post" action="/settings/test-connection" class="inline-form">
+<div class="card">
+    <h2 style="margin-top: 0;">AI model</h2>
+    <dl class="kv">
+        <dt>LLM mode</dt><dd>{{ "Live Gemini available" if settings.is_live_llm_enabled else "Offline demo only" }}</dd>
+        <dt>GEMINI_API_KEY</dt>
+        <dd>{% if settings.is_live_llm_enabled %}<span class="badge badge-ok">Set</span>{% else %}<span class="badge badge-muted">Not set</span>{% endif %}</dd>
+        <dt>Generator model</dt><dd><code>{{ settings.gemini_model }}</code></dd>
+        <dt>Judge model</dt><dd><code>{{ settings.effective_judge_model }}</code></dd>
+        <dt>Pass threshold</dt><dd>{{ settings.eval_pass_threshold }}</dd>
+        <dt>Max automatic revisions</dt><dd>{{ settings.max_revisions }}</dd>
+    </dl>
+    <form method="post" action="/settings/test-connection" style="margin-top: 12px;">
         <button type="submit" class="btn-primary">Test LLM connection</button>
     </form>
+</div>
+
+<div class="card">
+    <h2 style="margin-top: 0;">Publishing</h2>
+    <dl class="kv">
+        <dt>Publishing mode</dt>
+        <dd>{% if settings.publishing_mode == "live" %}<span class="badge badge-bad">live</span>{% else %}<span class="badge badge-muted">{{ settings.publishing_mode }}</span>{% endif %}</dd>
+        <dt>META_ACCESS_TOKEN</dt>
+        <dd>{% if settings.meta_access_token %}<span class="badge badge-ok">Set</span>{% else %}<span class="badge badge-muted">Not set</span>{% endif %}</dd>
+        <dt>IG_USER_ID</dt>
+        <dd>{% if settings.ig_user_id %}<span class="badge badge-ok">Set</span>{% else %}<span class="badge badge-muted">Not set</span>{% endif %}</dd>
+        <dt>Graph API version</dt><dd><code>{{ settings.meta_graph_version }}</code></dd>
+    </dl>
+</div>
+
+<div class="card">
+    <h2 style="margin-top: 0;">Storage</h2>
+    <dl class="kv">
+        <dt>Database path</dt><dd><code>{{ settings.database_path }}</code></dd>
+        <dt>Brand file</dt><dd><code>{{ settings.brand_path }}</code></dd>
+    </dl>
 </div>
 {% endblock %}

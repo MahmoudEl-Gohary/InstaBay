@@ -134,7 +134,7 @@ h2 { font-size: 18px; margin: var(--space-6) 0 var(--space-3) 0; }
 h3 { font-size: 16px; margin: var(--space-4) 0 var(--space-2) 0; }
 p { margin: 6px 0 10px 0; }
 
-.card, .section-box {
+.card {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -151,7 +151,7 @@ details.card, details {
 summary { cursor: pointer; font-weight: 600; }
 
 /* Callouts */
-.callout, .notice {
+.callout {
   background: var(--accent-tint);
   border: 1px solid var(--line);
   border-left: 4px solid var(--accent);
@@ -160,8 +160,8 @@ summary { cursor: pointer; font-weight: 600; }
   margin: var(--space-3) 0;
   font-size: 14px;
 }
-.callout-ok, .notice-ok { background: var(--ok-tint); border-left-color: var(--ok); }
-.callout-bad, .notice-error { background: var(--bad-tint); border-left-color: var(--bad); }
+.callout-ok { background: var(--ok-tint); border-left-color: var(--ok); }
+.callout-bad { background: var(--bad-tint); border-left-color: var(--bad); }
 .callout-warn { background: var(--warn-tint); border-left-color: var(--warn); }
 
 /* Badges */

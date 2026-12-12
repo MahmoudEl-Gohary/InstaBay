@@ -2,11 +2,11 @@
 {% block title %}Benchmarks — Insta Bay{% endblock %}
 {% block content %}
 <h1>Benchmarks</h1>
-<p>Latest saved benchmark run from <code>benchmarks/results.json</code>.</p>
+<p class="muted">Latest saved benchmark run from <code>benchmarks/results.json</code>.</p>
 
-<div class="section-box">
+<div class="card row">
     <form method="post" action="/benchmarks/run" class="inline-form">
-        <button type="submit" name="mode" value="offline">Run offline benchmark</button>
+        <button type="submit" name="mode" value="offline" {% if not live_llm_available %}class="btn-primary"{% endif %}>Run offline benchmark</button>
         {% if live_llm_available %}
         <button type="submit" name="mode" value="live" class="btn-primary">Run live benchmark</button>
         {% endif %}
@@ -15,20 +15,22 @@
 </div>
 
 {% if results %}
-<table>
-    <thead><tr><th>Metric</th><th>Value</th></tr></thead>
-    <tbody>
-    {% for k, v in results.items() %}
-        <tr><td>{{ k }}</td><td><code>{{ v }}</code></td></tr>
-    {% endfor %}
-    </tbody>
-</table>
+<div class="table-wrap">
+    <table>
+        <thead><tr><th>Metric</th><th>Value</th></tr></thead>
+        <tbody>
+        {% for k, v in results.items() %}
+            <tr><td>{{ k }}</td><td><code>{{ v }}</code></td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
 {% else %}
 <p class="muted">No benchmark results found yet.</p>
 {% endif %}
 
 {% if results_md %}
-<details>
+<details class="card">
     <summary>Rendered results.md</summary>
     <pre>{{ results_md }}</pre>
 </details>

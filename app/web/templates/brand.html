@@ -1,85 +1,91 @@
 {% extends "base.html" %}
 {% block title %}Brand — Insta Bay{% endblock %}
 {% block content %}
-<h1>Brand Identity: {{ brand.brand_name }}</h1>
-<p class="muted">Location: {{ brand.location }} | File: <code>data/brand/instabay.json</code> | Last edited: {{ brand_mtime }} | Version: {{ brand_version }}</p>
+<h1>Brand identity: {{ brand.brand_name }}</h1>
+<p class="muted">{{ brand.location }} | Version {{ brand_version }} | Last edited {{ brand_mtime }}</p>
 
-<div class="section-box">
+<div class="card row">
     <form method="post" action="/brand/generate" class="inline-form">
         <button type="submit">Generate brand from brief (draft)</button>
     </form>
     <a class="btn btn-primary" href="/campaigns/new">Next: Create campaign</a>
 </div>
 
-<h2>Summary</h2>
-<table>
-    <tbody>
-        <tr><th>Positioning</th><td>{{ brand.positioning }}</td></tr>
-        <tr><th>Mission</th><td>{{ brand.mission }}</td></tr>
-        <tr><th>Posting cadence</th><td>{{ brand.posting_cadence }}</td></tr>
-        <tr><th>Personality</th><td>{{ brand.personality_traits | join(", ") }}</td></tr>
-        <tr><th>Tone of voice</th><td>{{ brand.tone_of_voice | join(" | ") }}</td></tr>
-        <tr><th>Preferred vocabulary</th><td>{{ brand.preferred_vocabulary | join(", ") }}</td></tr>
-        <tr><th>Words &amp; claims to avoid</th><td>{{ brand.words_and_claims_to_avoid | join(", ") }}</td></tr>
-        <tr><th>Factual constraints</th><td>{{ brand.factual_constraints | join(" | ") }}</td></tr>
-        <tr><th>Arabic register</th><td>{{ brand.language_guidelines.arabic_register }}</td></tr>
-        <tr><th>English register</th><td>{{ brand.language_guidelines.english_register }}</td></tr>
-        <tr><th>Translation policy</th><td>{{ brand.language_guidelines.translation_policy }}</td></tr>
-    </tbody>
-</table>
+<div class="card">
+    <h2 style="margin-top: 0;">Summary</h2>
+    <dl class="kv">
+        <dt>Positioning</dt><dd>{{ brand.positioning }}</dd>
+        <dt>Mission</dt><dd>{{ brand.mission }}</dd>
+        <dt>Posting cadence</dt><dd>{{ brand.posting_cadence }}</dd>
+        <dt>Personality</dt><dd>{{ brand.personality_traits | join(", ") }}</dd>
+        <dt>Tone of voice</dt><dd>{{ brand.tone_of_voice | join(" | ") }}</dd>
+        <dt>Preferred vocabulary</dt><dd>{{ brand.preferred_vocabulary | join(", ") }}</dd>
+        <dt>Avoid</dt><dd>{{ brand.words_and_claims_to_avoid | join(", ") }}</dd>
+        <dt>Factual constraints</dt><dd>{{ brand.factual_constraints | join(" | ") }}</dd>
+        <dt>Arabic register</dt><dd>{{ brand.language_guidelines.arabic_register }}</dd>
+        <dt>English register</dt><dd>{{ brand.language_guidelines.english_register }}</dd>
+        <dt>Translation policy</dt><dd>{{ brand.language_guidelines.translation_policy }}</dd>
+    </dl>
+</div>
 
 <h2>Content pillars</h2>
-<table>
-    <thead><tr><th>Pillar</th><th>Share %</th><th>Objective</th><th>Description</th></tr></thead>
-    <tbody>
-    {% for p in brand.content_pillars %}
-        <tr><td>{{ p.name }}</td><td>{{ p.target_share_pct }}%</td><td>{{ p.objective }}</td><td>{{ p.description }}</td></tr>
-    {% endfor %}
-    </tbody>
-</table>
+<div class="table-wrap">
+    <table>
+        <thead><tr><th>Pillar</th><th>Share</th><th>Objective</th><th>Description</th></tr></thead>
+        <tbody>
+        {% for p in brand.content_pillars %}
+            <tr><td>{{ p.name }}</td><td>{{ p.target_share_pct }}%</td><td>{{ p.objective }}</td><td>{{ p.description }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
 
 <h2>Audience segments</h2>
-<table>
-    <thead><tr><th>Segment</th><th>Languages</th><th>Description</th><th>Motivators</th></tr></thead>
-    <tbody>
-    {% for s in brand.audience_segments %}
-        <tr><td>{{ s.name }}</td><td>{{ s.primary_languages | join(", ") }}</td><td>{{ s.description }}</td><td>{{ s.key_motivators | join(", ") }}</td></tr>
-    {% endfor %}
-    </tbody>
-</table>
+<div class="table-wrap">
+    <table>
+        <thead><tr><th>Segment</th><th>Languages</th><th>Arabic register</th><th>Motivators</th></tr></thead>
+        <tbody>
+        {% for s in brand.audience_segments %}
+            <tr><td>{{ s.name }}</td><td>{{ s.primary_languages | join(", ") }}</td><td>{{ s.arabic_register }}</td><td>{{ s.key_motivators | join(", ") }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
 
-<h2>Edit brand fields</h2>
-<form method="post" action="/brand">
-    <div class="field">
-        <label for="positioning">Positioning</label>
-        <textarea id="positioning" name="positioning" required>{{ brand.positioning }}</textarea>
-        <div class="help">Core statement used in planner, generator, and evaluator prompts.</div>
-    </div>
-    <div class="field">
-        <label for="mission">Mission</label>
-        <textarea id="mission" name="mission" required>{{ brand.mission }}</textarea>
-    </div>
-    <div class="field">
-        <label for="posting_cadence">Posting cadence</label>
-        <input type="text" id="posting_cadence" name="posting_cadence" value="{{ brand.posting_cadence }}" required>
-    </div>
-    <div class="field">
-        <label for="words_to_avoid">Words and claims to avoid (comma-separated)</label>
-        <textarea id="words_to_avoid" name="words_to_avoid">{{ brand.words_and_claims_to_avoid | join(", ") }}</textarea>
-        <div class="help">Deterministic validator rejects any content containing these phrases.</div>
-    </div>
-    <div class="field">
-        <label for="arabic_register">Arabic register</label>
-        <textarea id="arabic_register" name="arabic_register" required>{{ brand.language_guidelines.arabic_register }}</textarea>
-    </div>
-    <div class="field">
-        <label for="english_register">English register</label>
-        <textarea id="english_register" name="english_register" required>{{ brand.language_guidelines.english_register }}</textarea>
-    </div>
-    <button type="submit" class="btn-primary">Save brand identity</button>
-</form>
+<div class="card">
+    <h2 style="margin-top: 0;">Edit brand fields</h2>
+    <form method="post" action="/brand">
+        <div class="field">
+            <label for="positioning">Positioning</label>
+            <textarea id="positioning" name="positioning" required>{{ brand.positioning }}</textarea>
+            <div class="help">Core statement used in planner, generator, and evaluator prompts.</div>
+        </div>
+        <div class="field">
+            <label for="mission">Mission</label>
+            <textarea id="mission" name="mission" required>{{ brand.mission }}</textarea>
+        </div>
+        <div class="field">
+            <label for="posting_cadence">Posting cadence</label>
+            <input type="text" id="posting_cadence" name="posting_cadence" value="{{ brand.posting_cadence }}" required>
+        </div>
+        <div class="field">
+            <label for="words_to_avoid">Words and claims to avoid (comma-separated)</label>
+            <textarea id="words_to_avoid" name="words_to_avoid">{{ brand.words_and_claims_to_avoid | join(", ") }}</textarea>
+            <div class="help">Deterministic validator rejects any content containing these phrases.</div>
+        </div>
+        <div class="field">
+            <label for="arabic_register">Arabic register</label>
+            <textarea id="arabic_register" name="arabic_register" required>{{ brand.language_guidelines.arabic_register }}</textarea>
+        </div>
+        <div class="field">
+            <label for="english_register">English register</label>
+            <textarea id="english_register" name="english_register" required>{{ brand.language_guidelines.english_register }}</textarea>
+        </div>
+        <button type="submit" class="btn-primary">Save brand identity</button>
+    </form>
+</div>
 
-<details>
+<details class="card">
     <summary>Raw brand JSON</summary>
     <pre>{{ brand_json }}</pre>
 </details>

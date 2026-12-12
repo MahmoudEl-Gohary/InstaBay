@@ -4,38 +4,48 @@
 <h1>Improve: {{ campaign.name }}</h1>
 
 {% if rec.is_synthetic_basis %}
-<div class="notice">Based on synthetic metrics. Do not treat as real-world Instagram uplift.</div>
+<div class="callout callout-warn">Based on synthetic metrics. Do not treat as real-world Instagram uplift.</div>
 {% endif %}
 
-<h2>Optimization summary</h2>
-<table>
-    <tbody>
-        <tr><th>Rationale</th><td>{{ rec.rationale }}</td></tr>
-        <tr><th>Top performing pillar</th><td>{{ rec.top_performing_pillar or "Insufficient data" }}</td></tr>
-        <tr><th>Weakest performing pillar</th><td>{{ rec.weakest_performing_pillar or "Insufficient data" }}</td></tr>
-        <tr><th>Experimentation reserve</th><td>{{ rec.experimentation_reserve_pct }}%</td></tr>
-    </tbody>
-</table>
+<div class="card">
+    <h2 style="margin-top: 0;">Optimization summary</h2>
+    <dl class="kv">
+        <dt>Rationale</dt><dd>{{ rec.rationale }}</dd>
+        <dt>Top performing pillar</dt><dd>{{ rec.top_performing_pillar or "Insufficient data" }}</dd>
+        <dt>Weakest performing pillar</dt><dd>{{ rec.weakest_performing_pillar or "Insufficient data" }}</dd>
+        <dt>Experimentation reserve</dt><dd>{{ rec.experimentation_reserve_pct }}%</dd>
+    </dl>
+</div>
 
-<h2>Recommended format mix</h2>
-<table>
-    <thead><tr><th>Format</th><th>Recommended share %</th></tr></thead>
-    <tbody>
+<div class="card">
+    <h2 style="margin-top: 0;">Recommended format mix</h2>
+    <div class="stack">
     {% for fmt, share in rec.recommended_format_mix.items() %}
-        <tr><td>{{ fmt }}</td><td>{{ (share * 100)|int }}%</td></tr>
+        <div>
+            <div class="row" style="justify-content: space-between;">
+                <span>{{ fmt.replace("_", " ").title() }}</span>
+                <strong>{{ (share * 100)|int }}%</strong>
+            </div>
+            <div class="progress-track">
+                <div class="progress-fill" style="width: {{ (share * 100)|int }}%;"></div>
+            </div>
+        </div>
     {% endfor %}
-    </tbody>
-</table>
+    </div>
+</div>
 
-<h2>Action items for next campaign</h2>
-<ul>
-{% for action in rec.action_items %}
-    <li>{{ action }}</li>
-{% endfor %}
-</ul>
+<div class="card">
+    <h2 style="margin-top: 0;">Action items for next campaign</h2>
+    <ul style="margin: 0 0 0 18px;">
+    {% for action in rec.action_items %}
+        <li>{{ action }}</li>
+    {% endfor %}
+    </ul>
+</div>
 
-<div class="section-box">
+<div class="card row">
     <a class="btn btn-primary" href="/campaigns/new?previous_campaign_id={{ campaign.campaign_id }}">Create next campaign using these</a>
     <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/results">Back to results</a>
+    <span class="muted">Loop back to Campaign to apply these insights.</span>
 </div>
 {% endblock %}

@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Error {{ status_code }} — Insta Bay{% endblock %}
 {% block content %}
-<h1>Error {{ status_code }}</h1>
-<p class="error-text">{{ message }}</p>
-<p><a class="btn btn-primary" href="/">Return to Home</a></p>
+<div class="card">
+    <h1 style="margin-top: 0;">Error {{ status_code }}</h1>
+    <p class="error-text">{{ message }}</p>
+    <a class="btn btn-primary" href="/">Back to home</a>
+</div>
 {% endblock %}
