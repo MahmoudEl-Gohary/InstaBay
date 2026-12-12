@@ -25,6 +25,17 @@ class BrandStrategist:
             return seed, False
 
         prompt = (
+             "IMPORTANT: Match the required JSON types exactly. Every list field must be a JSON array, "
+            "never a comma-separated string. Use arrays for personality_traits, audience_segments, "
+            "tone_of_voice, preferred_vocabulary, words_and_claims_to_avoid, content_pillars, "
+            "marketing_objectives, and factual_constraints. audience_segments and content_pillars "
+            "must be arrays of objects. Nested list fields must also be arrays: primary_languages, "
+            "key_motivators, arabic_style_rules, english_style_rules, branded_tags, destination_tags, "
+            "niche_tags, and arabic_tags. Example: "
+            '"tone_of_voice": ["Inspiring", "warm", "effortless"].\n\n'
+            "visual_direction must be a JSON object with at least two string-valued entries, not a string. "
+            'Example: "visual_direction": {"photography": "Bright, sun-drenched imagery", '
+            '"video_style": "Smooth transitions for Reels"}.\n\n'
             "Generate a complete Instagram BrandIdentity JSON object matching these required keys: "
             "brand_name, location, positioning, mission, personality_traits, audience_segments "
             "(each with name, description, primary_languages, arabic_register, key_motivators), "
