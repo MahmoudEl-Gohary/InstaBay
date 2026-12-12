@@ -625,12 +625,20 @@ def publish_page(request: Request, campaign_id: str) -> HTMLResponse:
 
 
 @router.post("/content/{content_id}/publish")
-def action_publish_item(request: Request, content_id: str) -> RedirectResponse:
-    """Publish a single item and redirect back to campaign publish page."""
+def action_publish_item(
+    request: Request,
+    content_id: str,
+    confirmed_live: str = Form(""),
+) -> Any:
+    """Publish a single item; live mode requires an explicit second confirmation page."""
     svc = _svc(request)
     item = svc.repo.get_content_item(content_id)
     if item is None:
         return RedirectResponse(url="/campaigns?error=Item+not+found", status_code=303)
+    if svc.settings.publishing_mode == "live" and svc.settings.is_live_meta_enabled and confirmed_live != "1":
+        ctx = _base_ctx(request, current_step=5)
+        ctx["item"] = item
+        return templates.TemplateResponse(request, "confirm_live_publish.html", ctx)
     res = svc.publish_item(content_id, actor="user")
     if res.status == PublishingStatus.PUBLISHED:
         return RedirectResponse(url=f"/campaigns/{item.campaign_id}/publish?ok=Published+{res.media_id}", status_code=303)
