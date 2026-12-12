@@ -78,7 +78,7 @@ def test_optimizer_recommendations_and_insufficient_samples() -> None:
 
     empty_rec = optimizer.recommend("cmp_empty", engine.analyze([]))
     assert empty_rec.top_performing_pillar is None
-    assert "Insufficient" in empty_rec.action_items[0]
+    assert "Not enough" in empty_rec.action_items[0]
 
     items = _sample_items()
     metrics = SyntheticEngagementGenerator(random_state=42).generate_for_items(items)

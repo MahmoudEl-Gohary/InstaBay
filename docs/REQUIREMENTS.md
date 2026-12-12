@@ -1,29 +1,63 @@
-# Insta Bay AI Marketing Engine — MVP Requirements (T01)
+# Brief → Implementation Coverage
 
-## 1. Purpose
-Build a modular, end-to-end agentic Instagram marketing system for **Insta Bay**, a fictional Red Sea beach resort and spa in Hurghada, Egypt. The system translates a thin brand brief into a structured brand identity, plans bilingual (Arabic and English) campaigns, generates posts and Reels, validates and evaluates quality, enforces mandatory human-in-the-loop approval, simulates Instagram publishing, analyzes engagement metrics, and feeds optimization insights into subsequent campaigns.
+Traceability from every requirement in `InstaBay_AI_Challenge_Brief.docx` to where it is met. The "Gap found in audit" column records what was missing or only cosmetic before the 2026-12-12 audit, and how it was fixed.
 
-## 2. Minimum User Journey
-1. **Load Brand Identity**: Load and validate `data/brand/instabay.json` against the `BrandIdentity` Pydantic schema.
-2. **Create Campaign**: Define a campaign with objective, target audience segment, and duration (default 7 days).
-3. **Generate Content Calendar**: Produce a structured 7-day bilingual content plan across defined content pillars and formats (Feed Post, Carousel, Reel).
-4. **Generate Bilingual Content**: Generate natural Arabic and English captions (not literal translations), hashtags, CTA, visual brief, and full scene-by-scene Reel storyboards.
-5. **Deterministic Validation**: Reject structurally invalid, empty, unformatted, or claim-violating content before LLM evaluation.
-6. **LLM Quality Evaluation**: Score content (1-5) on brand consistency, Arabic fluency, English quality, audience relevance, creativity, and CTA relevance.
-7. **Bounded Revision**: Automatically revise failing content at most once (`max_revisions = 1`) using explicit evaluator feedback, then re-validate.
-8. **Human Approval**: Require explicit human approval (`APPROVED`, `REJECTED`, `REVISION_REQUESTED`) before any publishing action.
-9. **Mock Publishing**: Publish approved content via `MockInstagramPublisher` (behind a `PublisherAdapter` interface ready for Meta Graph API) and persist publishing state.
-10. **Ingest & Analyze Metrics**: Load reproducible synthetic engagement data (explicitly labeled as synthetic) and compute engagement rate, save rate, reach, and breakdowns by pillar, format, and audience.
-11. **Optimize Next Campaign**: Generate transparent rule-based recommendations (preserving an experimentation budget) and pass them to the next campaign planner.
+## §3 Outcomes
 
-## 3. Explicit Exclusions (Not Implemented in MVP)
-- **Live Instagram Graph API Publishing**: Replaced by `MockInstagramPublisher` with documented Meta Graph API 3-step Reel/container flow for future go-live.
-- **Live Instagram Insights Ingestion**: Replaced by seeded, reproducible synthetic engagement data (`random_state=42`).
-- **Automated Image/Video Rendering**: System outputs detailed visual briefs and scene-by-scene Reel storyboards rather than generating pixels or video files.
-- **Multi-Agent Frameworks (LangGraph/CrewAI/AutoGen)**: Replaced by an explicit, traceable plain-Python orchestrator.
+| Brief requirement | Where it is met | Gap found in audit → fix |
+|---|---|---|
+| Strategy & brand: voice, visuals, pillars, hashtags, cadence from a thin brief | `app/brand/strategist.py` (LLM) → `data/brand/instabay.json`; `/brand`; [docs/BRAND.md](BRAND.md) | The brief was hard-coded in a route → now `data/brand/brief.md`, editable on `/brand`; the old brand is backed up on regenerate; posting windows and format mix are now structured brand fields |
+| Feed posts + ≥1 Reel, captions, hashtags, script/storyboard, AR + EN | `app/generator/`, `prompts/post_generator.md`, `prompts/reel_generator.md` | AR/EN could contradict each other (seen in a live run) → parity rule in generator and judge prompts |
+| Publish via real Graph API (dry run OK) with human approval first | `app/publishing/graph_plan.py`, `mock_instagram.py`, `meta_graph.py`; `/campaigns/{id}/publish` | `MetaGraphPublisher` existed but **was never wired** (`PUBLISHING_MODE=live` only showed a confirm page) → `build_publisher()` selects it; dry run now records the exact Graph API calls and enforces quota and caption limits |
+| Measure: likes, reach, saves, comments, watch-through | `app/analytics/simulator.py`, `meta_insights.py`, `engine.py`; `/campaigns/{id}/results` | `MetaInsightsClient` was never called; synthetic metrics were generated for **unpublished and rejected** items, duplicated on every click, and ignored the content → only published items are measured, rows are idempotent, live media use Insights, and the simulator reacts to the content |
+| Improve: adjust styles, formats, timing, topics on-brand | `app/optimizer/engine.py` → `app/planner/slot_plan.py` | Recommendations were only text, and the pillar / format mix form fields were **validated then discarded** → structured pillar mix, format mix and posting times, applied exactly by the slot planner; one-click "Generate next campaign" |
 
-## 4. Assumptions and Constraints
-- **No Unapproved Publishing**: The publisher independently verifies `ApprovalStatus.APPROVED` in storage before publishing.
-- **Bilingual Integrity**: Arabic (Egyptian/Modern Standard warm hospitality register) and English must be culturally adapted, not literal translations.
-- **Factual Guardrails**: Content must not invent unverified prices, discounts, amenities, or awards.
-- **Cost & Reproducibility**: Default to `gemini-2.5-flash` via Google AI Studio (`GEMINI_API_KEY`) with full offline/mock support for deterministic testing and zero-cost verification.
+## §4 Innovation, research, benchmarking
+
+| Requirement | Where | Gap → fix |
+|---|---|---|
+| Original architecture, justified | [ARCHITECTURE.md](ARCHITECTURE.md), [DECISIONS.md](DECISIONS.md) | Two divergent pipelines (orchestrator vs service) → orchestrator is now a facade over the service |
+| Research: cite, adopt, reject | [RESEARCH.md](RESEARCH.md) | Expanded, with the measured bias check and a policy comparison |
+| Brand consistency score + method | Benchmark → independent judge | Judge model setting existed but **was never used** (generator graded itself) → separate judge client plus a measured self-judge delta |
+| Arabic quality score + method | Judge `arabic_fluency` + `arabic_naturalness`; blind native-speaker sheet | A "human baseline" CSV had no traceable raters or assets → no longer reported; the benchmark writes a real rating sheet |
+| Optimization uplift before → after | Live content loop + policy simulator (10 worlds × 10 seeds) | The old simulator hard-coded pillar names and one truth table |
+| Efficiency: tokens / $ / latency | Benchmark (usage metadata, configurable prices) | Cost used one flat per-token constant; input / output tokens were never recorded |
+| Autonomy | Benchmark (counted actions vs human decisions) | Was a hard-coded `6/7` |
+
+## §6 Constraints
+
+| Constraint | Where |
+|---|---|
+| Free / low-cost | Gemini free tier; per-model pacing; 429 `retryDelay` handling; offline mode at $0 |
+| Stub expensive parts honestly | Dry-run publisher and simulated audience, labelled everywhere; [GO_LIVE.md](GO_LIVE.md) swap table |
+| Nothing auto-publishes | Hash-bound approval; approval refused for invalid content; both publishers re-check; live confirmation page |
+| Official APIs only | Graph API Content Publishing + Insights; no scraping |
+
+## §8 Deliverables
+
+| Deliverable | Location |
+|---|---|
+| Repo + README (setup, architecture, assumptions, trade-offs) | [README.md](../README.md) |
+| Benchmark table | README §3, `benchmarks/results.md`, `benchmarks/results.json`, `benchmarks/uplift.png` |
+| Approach & research note | [RESEARCH.md](RESEARCH.md) |
+| 3–5 min video walkthrough | **To record** — suggested script in README §6 |
+| One-week bilingual calendar + full Reel concept | `data/sample_outputs/sample_campaign_output.md` (exported from a live campaign by `scripts/export_deliverables.py`) |
+| One-page brand identity | [BRAND.md](BRAND.md) (rendered from the brand JSON) |
+| "If this were real" note | README §5 |
+
+## UX / navigation issues found and fixed
+
+| Issue | Fix |
+|---|---|
+| Step bar linked to the **latest** campaign even while viewing another one | Step links follow the campaign being viewed; a "Working on … / Switch campaign" bar was added |
+| Future steps were dead labels | Every step is a link; completed steps show ✓ based on real progress |
+| Improve page wrote a new recommendation row on every page view | GET is read-only; recommendations persist only when used |
+| Results allowed loading metrics before publishing | Button disabled with a "Publish approved items first" path |
+| Bulk approve could approve items failing blocking checks | Checkboxes are hidden for invalid items; the service refuses; the API returns 409 |
+| Judge problems and suggestions were never shown to the reviewer | Shown on the review page, with a hint to feed them into "Request revision" |
+| "Approve & next" jumped to the next item even if it was already approved | Jumps to the next item still needing a decision; after the last approval, redirects to Publish |
+| Regenerate skipped the judge (stale or missing scores) | Regenerate runs the full validator + judge + revision gate |
+| Error messages in redirects were not URL-encoded | All flash messages are encoded |
+| New-campaign estimates were hard-coded (1,800 tokens, 4–10 s) | Estimates come from this install's job history |
+| Language-mode select did nothing | Removed (the brief requires both languages) |
+| Live benchmark ran inside the HTTP request | Runs in a background thread with a status line |

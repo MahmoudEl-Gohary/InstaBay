@@ -75,6 +75,24 @@ class BrandIdentity(BaseModel):
     posting_cadence: str = Field(..., min_length=5)
     marketing_objectives: list[str] = Field(..., min_length=2)
     factual_constraints: list[str] = Field(..., min_length=2)
+    posting_times: list[str] = Field(
+        default_factory=lambda: ["12:30 EET", "19:30 EET"],
+        description="Posting windows the slot planner alternates between (optimizer may override per format).",
+    )
+    format_mix: dict[str, int] = Field(
+        default_factory=lambda: {"reel": 40, "carousel": 30, "feed_post": 30},
+        description="Default relative weights per Instagram format for new campaigns.",
+    )
+
+    @field_validator("format_mix")
+    @classmethod
+    def validate_format_mix(cls, mix: dict[str, int]) -> dict[str, int]:
+        """Only allow known format keys and at least one positive weight."""
+        allowed = {"reel", "carousel", "feed_post"}
+        cleaned = {k: int(v) for k, v in mix.items() if k in allowed and int(v) >= 0}
+        if not cleaned or sum(cleaned.values()) <= 0:
+            return {"reel": 40, "carousel": 30, "feed_post": 30}
+        return cleaned
 
     @property
     def pillar_names(self) -> list[str]:

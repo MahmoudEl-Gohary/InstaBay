@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -75,16 +76,64 @@ def extract_json_payload(raw_text: str) -> dict[str, Any] | list[Any]:
     return parsed
 
 
+_RETRY_DELAY_RE = re.compile(r"retry(?:Delay)?[^0-9]{0,12}([0-9]+(?:\.[0-9]+)?)\s*s", re.IGNORECASE)
+
+
+class _ModelPacer:
+    """Process-wide request pacer keyed by model name (free-tier RPM limits are per model)."""
+
+    _lock = threading.Lock()
+    _next_allowed: dict[str, float] = {}
+
+    @classmethod
+    def wait_turn(cls, model_name: str, min_interval_seconds: float) -> None:
+        """Block until this model's next request slot, then reserve the following slot."""
+        if min_interval_seconds <= 0:
+            return
+        with cls._lock:
+            now = time.monotonic()
+            slot = max(now, cls._next_allowed.get(model_name, 0.0))
+            cls._next_allowed[model_name] = slot + min_interval_seconds
+        delay = slot - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
+
+    @classmethod
+    def push_back(cls, model_name: str, seconds: float) -> None:
+        """Delay every caller of this model after a server-side 429 retry hint."""
+        with cls._lock:
+            cls._next_allowed[model_name] = max(
+                cls._next_allowed.get(model_name, 0.0), time.monotonic() + seconds
+            )
+
+
+def parse_retry_delay_seconds(message: str) -> float | None:
+    """Extract the server-suggested retry delay (e.g. 'retryDelay': '31s') from an error message."""
+    match = _RETRY_DELAY_RE.search(message)
+    if not match:
+        return None
+    try:
+        return float(match.group(1))
+    except ValueError:
+        return None
+
+
 class GeminiLLMClient:
-    """Google AI Studio Gemini client using the official `google-genai` SDK."""
+    """Google AI Studio Gemini client using the official `google-genai` SDK.
+
+    Free-tier friendly: requests are paced per model (``requests_per_minute``) across
+    all threads, and HTTP 429 responses honour the server's ``retryDelay`` hint.
+    """
 
     def __init__(
         self,
         api_key: str,
-        model_name: str = "gemini-2.5-flash",
+        model_name: str = "gemini-3.5-flash-lite",
         timeout_seconds: float = 60.0,
         rate_limit_delay_seconds: float = 0.0,
-        max_retries: int = 3,
+        max_retries: int = 5,
+        requests_per_minute: float = 0.0,
+        temperature: float | None = None,
     ) -> None:
         """Initialize the Gemini client.
 
@@ -92,8 +141,10 @@ class GeminiLLMClient:
             api_key: Non-empty Google AI Studio API key.
             model_name: Target Gemini model name.
             timeout_seconds: Per-request HTTP timeout in seconds.
-            rate_limit_delay_seconds: Optional delay before each request for free-tier pacing.
-            max_retries: Maximum retry attempts on HTTP 429 or 5xx errors.
+            rate_limit_delay_seconds: Optional fixed delay before each request.
+            max_retries: Maximum attempts on HTTP 429 / 5xx / malformed JSON.
+            requests_per_minute: Pacing budget for this model (0 disables pacing).
+            temperature: Optional sampling temperature (None uses the model default).
 
         Raises:
             LLMClientError: If api_key is empty.
@@ -104,7 +155,9 @@ class GeminiLLMClient:
         self._model_name = model_name
         self._timeout_seconds = timeout_seconds
         self._rate_limit_delay_seconds = rate_limit_delay_seconds
-        self._max_retries = max_retries
+        self._max_retries = max(1, max_retries)
+        self._min_interval = (60.0 / requests_per_minute) if requests_per_minute > 0 else 0.0
+        self._temperature = temperature
         from google import genai  # Lazy import so offline tests need no client init
 
         self._client = genai.Client(api_key=self._api_key)
@@ -125,10 +178,10 @@ class GeminiLLMClient:
         status = getattr(exc, "status_code", None) or getattr(exc, "code", None)
         if status in (429, 500, 502, 503, 504):
             return True
-        return any(code in msg for code in ("429", "RESOURCE_EXHAUSTED", "500", "502", "503", "504"))
+        return any(code in msg for code in ("429", "RESOURCE_EXHAUSTED", "500", "502", "503", "504", "UNAVAILABLE"))
 
     def generate_json(self, prompt: str, task_type: str = "generic") -> LLMResponse:
-        """Call Gemini with timeout and exponential backoff retry, parsing JSON output.
+        """Call Gemini with pacing, retry/backoff and JSON parsing.
 
         Args:
             prompt: Full prompt text.
@@ -138,60 +191,75 @@ class GeminiLLMClient:
             LLMResponse containing parsed JSON, latency, and token usage.
 
         Raises:
-            LLMClientError: On API failure or malformed JSON output.
+            LLMClientError: On API failure or malformed JSON output after all retries.
         """
         if self._rate_limit_delay_seconds > 0:
             time.sleep(self._rate_limit_delay_seconds)
 
-        last_exc: Exception | None = None
-        response: Any = None
-        start = time.perf_counter()
+        config: dict[str, Any] = {
+            "response_mime_type": "application/json",
+            "http_options": {"timeout": int(self._timeout_seconds * 1000)},
+        }
+        if self._temperature is not None:
+            config["temperature"] = self._temperature
 
+        last_exc: Exception | None = None
         for attempt in range(self._max_retries):
+            _ModelPacer.wait_turn(self._model_name, self._min_interval)
+            start = time.perf_counter()
             try:
                 response = self._client.models.generate_content(
                     model=self._model_name,
                     contents=prompt,
-                    config={
-                        "response_mime_type": "application/json",
-                        "http_options": {"timeout": int(self._timeout_seconds * 1000)},
-                    },
+                    config=config,
                 )
-                break
             except Exception as exc:  # noqa: BLE001
                 last_exc = exc
                 if attempt < self._max_retries - 1 and self._is_retryable(exc):
-                    backoff = 2.0 ** attempt
+                    hinted = parse_retry_delay_seconds(str(exc))
+                    backoff = (hinted + 1.0) if hinted is not None else min(60.0, 2.0 * (2 ** attempt))
+                    _ModelPacer.push_back(self._model_name, backoff)
                     time.sleep(backoff)
                     continue
                 raise LLMClientError(f"Gemini API error during {task_type}: {exc}") from exc
 
-        if response is None:
-            raise LLMClientError(f"Gemini API failed during {task_type}: {last_exc}")
+            latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
+            raw_text = getattr(response, "text", "") or ""
+            try:
+                parsed = extract_json_payload(raw_text)
+            except LLMClientError as exc:
+                last_exc = exc
+                if attempt < self._max_retries - 1:
+                    continue
+                raise
 
-        latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
-        raw_text = getattr(response, "text", "") or ""
-        parsed = extract_json_payload(raw_text)
+            usage_meta = getattr(response, "usage_metadata", None)
+            input_tokens = int(getattr(usage_meta, "prompt_token_count", 0) or 0)
+            output_tokens = int(getattr(usage_meta, "candidates_token_count", 0) or 0)
+            thoughts = int(getattr(usage_meta, "thoughts_token_count", 0) or 0)
+            total_tokens = int(
+                getattr(usage_meta, "total_token_count", 0) or (input_tokens + output_tokens + thoughts)
+            )
 
-        usage_meta = getattr(response, "usage_metadata", None)
-        input_tokens = int(getattr(usage_meta, "prompt_token_count", 0) or 0)
-        output_tokens = int(getattr(usage_meta, "candidates_token_count", 0) or 0)
-        total_tokens = int(getattr(usage_meta, "total_token_count", input_tokens + output_tokens) or 0)
+            return LLMResponse(
+                raw_text=raw_text,
+                parsed_json=parsed,
+                latency_ms=latency_ms,
+                token_usage=total_tokens,
+                input_tokens=input_tokens,
+                output_tokens=max(0, total_tokens - input_tokens),
+                model_name=self._model_name,
+                mode=self.mode,
+            )
 
-        return LLMResponse(
-            raw_text=raw_text,
-            parsed_json=parsed,
-            latency_ms=latency_ms,
-            token_usage=total_tokens,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            model_name=self._model_name,
-            mode=self.mode,
-        )
+        raise LLMClientError(f"Gemini API failed during {task_type}: {last_exc}")
 
 
 class OfflineDemoLLMClient:
     """Deterministic offline LLM responder for zero-cost demos and reproducible tests."""
+
+    def __init__(self) -> None:
+        self._variant_counter: dict[str, int] = {}
 
     @property
     def mode(self) -> str:
@@ -312,12 +380,16 @@ class OfflineDemoLLMClient:
                     "suggested_posting_time": "19:30 EET",
                 },
             ]
-        return {"calendar_items": items[: max(1, min(duration_days, len(items)))]}
+        # Pillar / format / audience / time are fixed by the slot plan; only the creative fields matter here.
+        cycled = []
+        for idx in range(max(1, duration_days)):
+            entry = dict(items[idx % len(items)])
+            entry["day_number"] = idx + 1
+            cycled.append(entry)
+        return {"calendar_items": cycled}
 
     def _pick_variant(self, prompt: str) -> tuple[str, int]:
         """Extract pillar key and deterministic variant index from prompt."""
-        day_match = re.search(r"Day:\s*(\d+)", prompt)
-        day_num = int(day_match.group(1)) if day_match else 1
         pillar_key = "reef"
         if "Stays & Spa" in prompt:
             pillar_key = "spa"
@@ -325,7 +397,11 @@ class OfflineDemoLLMClient:
             pillar_key = "dining"
         elif "Local Hurghada" in prompt:
             pillar_key = "local"
-        return pillar_key, (day_num - 1) % 3
+        # Rotate variants per pillar within this client's lifetime so a campaign never repeats copy
+        counter: dict[str, int] = self.__dict__.setdefault("_variant_counter", {})
+        seen = counter.get(pillar_key, 0)
+        counter[pillar_key] = seen + 1
+        return pillar_key, seen % 3
 
     def _build_demo_post(self, prompt: str) -> dict[str, Any]:
         """Return varied bilingual copy keyed by pillar and day (offline demo, not evaluated)."""
@@ -500,16 +576,31 @@ class OfflineDemoLLMClient:
         return self._build_demo_post(prompt)
 
 
-def create_llm_client(api_key: str, model_name: str = "gemini-2.5-flash") -> BaseLLMClient:
+def create_llm_client(
+    api_key: str,
+    model_name: str = "gemini-3.5-flash-lite",
+    requests_per_minute: float = 0.0,
+    timeout_seconds: float = 60.0,
+    temperature: float | None = None,
+) -> BaseLLMClient:
     """Factory returning live Gemini client when api_key is set, else OfflineDemoLLMClient.
 
     Args:
         api_key: Google AI Studio API key.
         model_name: Gemini model identifier.
+        requests_per_minute: Per-model pacing budget (0 disables pacing).
+        timeout_seconds: Per-request timeout.
+        temperature: Optional sampling temperature.
 
     Returns:
         Configured LLM client instance.
     """
     if api_key.strip():
-        return GeminiLLMClient(api_key=api_key, model_name=model_name)
+        return GeminiLLMClient(
+            api_key=api_key,
+            model_name=model_name,
+            requests_per_minute=requests_per_minute,
+            timeout_seconds=timeout_seconds,
+            temperature=temperature,
+        )
     return OfflineDemoLLMClient()

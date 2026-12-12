@@ -16,7 +16,7 @@ from app.schemas.operations import (
     OptimizationRecommendation,
     PublishingResult,
 )
-from app.services.marketing_service import MarketingService
+from app.services.marketing_service import ApprovalBlockedError, MarketingService
 
 
 router = APIRouter(prefix="/api", tags=["api"])
@@ -193,6 +193,8 @@ def approve_content(content_id: str, body: ApproveRequest, request: Request) -> 
     svc = _service(request)
     try:
         return svc.approve(content_id, reviewer=body.reviewer, feedback=body.feedback)
+    except ApprovalBlockedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -258,10 +260,14 @@ def publish_all_approved(campaign_id: str, request: Request) -> list[PublishingR
 
 @router.post("/campaigns/{campaign_id}/metrics/ingest")
 def ingest_metrics(campaign_id: str, request: Request) -> dict[str, Any]:
-    """Generate/ingest synthetic metrics for a campaign."""
+    """Ingest metrics for published items (Instagram Insights when live, simulator for dry runs)."""
     svc = _service(request)
     metrics = svc.ingest_metrics(campaign_id, actor="api")
-    return {"count": len(metrics), "data_source": "synthetic"}
+    return {
+        "count": len(metrics),
+        "real": sum(1 for m in metrics if m.data_source.value == "real"),
+        "synthetic": sum(1 for m in metrics if m.data_source.value == "synthetic"),
+    }
 
 
 @router.get("/campaigns/{campaign_id}/results", response_model=AnalyticsSummary)
@@ -273,9 +279,68 @@ def get_results(campaign_id: str, request: Request) -> AnalyticsSummary:
 
 @router.get("/campaigns/{campaign_id}/improve", response_model=OptimizationRecommendation)
 def get_recommendations(campaign_id: str, request: Request) -> OptimizationRecommendation:
-    """Compute and return optimization recommendations for a campaign."""
+    """Compute and return optimization recommendations for a campaign (read-only)."""
     svc = _service(request)
-    return svc.get_recommendations(campaign_id)
+    return svc.compute_recommendations(campaign_id)
+
+
+@router.post("/campaigns/{campaign_id}/next", response_model=CreateCampaignJobResponse, status_code=202)
+def create_next_campaign(campaign_id: str, request: Request, duration_days: int = 7) -> CreateCampaignJobResponse:
+    """Close the loop: start a follow-up campaign that applies this campaign's recommendations."""
+    svc = _service(request)
+    if svc.repo.get_campaign(campaign_id) is None:
+        raise HTTPException(status_code=404, detail="Campaign not found.")
+    campaign, job = svc.create_next_campaign(campaign_id, duration_days=duration_days, actor="api")
+    return CreateCampaignJobResponse(campaign_id=campaign.campaign_id, job_id=job.job_id, status=job.status.value)
+
+
+@router.delete("/campaigns/{campaign_id}")
+def delete_campaign(campaign_id: str, request: Request) -> dict[str, Any]:
+    """Permanently delete a campaign and its derived data (409 while a generation job is running)."""
+    svc = _service(request)
+    try:
+        return svc.delete_campaign(campaign_id, actor="api")
+    except ApprovalBlockedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/dashboard")
+def dashboard(request: Request) -> dict[str, Any]:
+    """Portfolio KPIs and per-campaign scorecards (same data as the HTML dashboard)."""
+    from app.analytics.portfolio import build_portfolio
+
+    pf = build_portfolio(_service(request))
+    return {
+        "totals": pf.totals,
+        "overall": pf.overall.model_dump() if pf.overall else None,
+        "best_campaign_id": pf.best_campaign.campaign.campaign_id if pf.best_campaign else None,
+        "best_item": pf.best_item,
+        "campaigns": [
+            {
+                "campaign_id": c.campaign.campaign_id,
+                "name": c.campaign.name,
+                "stage": c.stage,
+                "items": c.items,
+                "approved": c.approved,
+                "published": c.published,
+                "measured": c.measured,
+                "avg_judge": c.avg_judge,
+                "save_rate": c.save_rate,
+                "engagement_rate": c.engagement_rate,
+                "best_pillar": c.best_pillar,
+                "best_format": c.best_format,
+                "source_campaign_id": c.campaign.source_campaign_id,
+            }
+            for c in pf.cards
+        ],
+        "lineage": [
+            {"parent": l["parent"].campaign.campaign_id, "child": l["child"].campaign.campaign_id,
+             "save_uplift_pct": l["save_uplift_pct"], "eng_uplift_pct": l["eng_uplift_pct"]}
+            for l in pf.lineage
+        ],
+    }
 
 
 @router.get("/audit", response_model=list[AuditEvent])

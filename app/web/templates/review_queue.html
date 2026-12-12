@@ -2,8 +2,8 @@
 {% from "_macros.html" import badge, empty_state with context %}
 {% block title %}Review queue — {{ campaign.name }}{% endblock %}
 {% block content %}
-<p class="muted"><a href="/campaigns/{{ campaign.campaign_id }}">&larr; Back to campaign overview</a></p>
 <h1>Review queue: {{ campaign.name }}</h1>
+<p class="muted">Open an item to read it in full, or tick several and approve together. Items that fail blocking checks cannot be approved until fixed or regenerated.</p>
 
 <form method="get" action="/campaigns/{{ campaign.campaign_id }}/review" class="card">
     <div class="row">
@@ -49,6 +49,7 @@
                 <tr>
                     <th><input type="checkbox" id="select-all-cb" aria-label="Select all" style="display:none;"></th>
                     <th>Day</th>
+                    <th>Preview</th>
                     <th>Pillar</th>
                     <th>Format</th>
                     <th>Status</th>
@@ -60,8 +61,13 @@
             <tbody>
             {% for r in rows %}
                 <tr>
-                    <td><input type="checkbox" name="content_ids" value="{{ r.item.content_id }}" class="row-cb"></td>
-                    <td>{{ r.item.day_number }}</td>
+                    <td>
+                        {% if r.validation.is_valid and r.status_label in ("Ready for review", "Revision requested", "Rejected") %}
+                        <input type="checkbox" name="content_ids" value="{{ r.item.content_id }}" class="row-cb" aria-label="Select day {{ r.item.day_number }}">
+                        {% endif %}
+                    </td>
+                    <td>{{ r.item.day_number }}<div class="muted" style="font-size:12px;">{{ r.item.planned_date or "" }}</div></td>
+                    <td style="max-width: 280px;"><a href="/content/{{ r.item.content_id }}">{{ r.item.post.english_caption[:90] }}{% if r.item.post.english_caption|length > 90 %}&hellip;{% endif %}</a></td>
                     <td>{{ r.item.pillar }}</td>
                     <td>{{ r.item.content_format.value.replace("_", " ").title() }}</td>
                     <td>
@@ -73,7 +79,9 @@
                         {% else %}<span class="badge badge-bad">{{ r.validation.errors|length }} fail</span>{% endif %}
                     </td>
                     <td>
-                        {% if r.avg_score is not none %}{{ r.avg_score }}
+                        {% if r.avg_score is not none %}
+                            <span class="{{ 'ok-text' if r.avg_score >= pass_threshold else 'error-text' }}">{{ r.avg_score }}</span>
+                            <div class="muted" style="font-size:12px;">AR {{ r.evaluation.scores.arabic_quality }} · Brand {{ r.evaluation.scores.brand_consistency }}</div>
                         {% else %}<span class="badge badge-muted" title="Offline demo, not evaluated">n/a</span>{% endif %}
                     </td>
                     <td><a class="btn" href="/content/{{ r.item.content_id }}">Open</a></td>
@@ -84,7 +92,7 @@
     </div>
     <div class="row" style="margin-top: 12px;">
         <button type="submit" class="btn-primary">Approve selected</button>
-        <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/publish">Next: Publish</a>
+        <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/publish">Next: Publish &rarr;</a>
     </div>
 </form>
 <script>

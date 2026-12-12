@@ -65,6 +65,9 @@ class ContentGenerator:
                 break
 
         prompt = template.format(
+            brand_name=brand.brand_name,
+            location=brand.location,
+            posting_time=calendar_item.suggested_posting_time,
             positioning=brand.positioning,
             tone_of_voice="; ".join(brand.tone_of_voice),
             arabic_register=segment_register,
@@ -109,5 +112,8 @@ class ContentGenerator:
             revision_count=0,
             generation_latency_ms=response.latency_ms,
             token_usage=response.token_usage,
+            input_tokens=response.input_tokens,
+            output_tokens=response.output_tokens,
+            generation_model=response.model_name,
             llm_mode=response.mode,
         )

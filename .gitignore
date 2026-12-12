@@ -24,3 +24,4 @@ build/
 Thumbs.db
 .vscode/
 .idea/
+data/brand/*.previous.json

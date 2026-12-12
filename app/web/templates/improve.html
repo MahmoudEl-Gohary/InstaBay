@@ -1,51 +1,90 @@
 {% extends "base.html" %}
+{% from "_charts.html" import compare with context %}
 {% block title %}Improve — {{ campaign.name }}{% endblock %}
 {% block content %}
-<h1>Improve: {{ campaign.name }}</h1>
+<h1>Improve: plan the next campaign from {{ campaign.name }}</h1>
+
+{% if measured_count == 0 %}
+<div class="card">
+    <p>There are no results to learn from yet. The loop is: <strong>approve → publish → load metrics → improve</strong>.</p>
+    <a class="btn btn-primary" href="/campaigns/{{ campaign.campaign_id }}/results">Go to results</a>
+</div>
+{% else %}
 
 {% if rec.is_synthetic_basis %}
-<div class="callout callout-warn">Based on synthetic metrics. Do not treat as real-world Instagram uplift.</div>
+<div class="callout callout-warn">Based on the simulated audience ({{ rec.sample_size }} items). The method is identical with real Instagram Insights.</div>
 {% endif %}
 
 <div class="card">
-    <h2 style="margin-top: 0;">Optimization summary</h2>
+    <h2 style="margin-top: 0;">What we learned</h2>
     <dl class="kv">
-        <dt>Rationale</dt><dd>{{ rec.rationale }}</dd>
-        <dt>Top performing pillar</dt><dd>{{ rec.top_performing_pillar or "Insufficient data" }}</dd>
-        <dt>Weakest performing pillar</dt><dd>{{ rec.weakest_performing_pillar or "Insufficient data" }}</dd>
-        <dt>Experimentation reserve</dt><dd>{{ rec.experimentation_reserve_pct }}%</dd>
+        <dt>Best pillar</dt><dd>{{ rec.top_performing_pillar or "Insufficient data" }}</dd>
+        <dt>Weakest pillar</dt><dd>{{ rec.weakest_performing_pillar or "Insufficient data" }} <span class="muted">(kept, with a fresher hook — never dropped)</span></dd>
+        <dt>Method</dt><dd>{{ rec.rationale }}</dd>
     </dl>
 </div>
 
+{% macro mix_table(title, before, after) -%}
 <div class="card">
-    <h2 style="margin-top: 0;">Recommended format mix</h2>
-    <div class="stack">
-    {% for fmt, share in rec.recommended_format_mix.items() %}
-        <div>
-            <div class="row" style="justify-content: space-between;">
-                <span>{{ fmt.replace("_", " ").title() }}</span>
-                <strong>{{ (share * 100)|int }}%</strong>
-            </div>
-            <div class="progress-track">
-                <div class="progress-fill" style="width: {{ (share * 100)|int }}%;"></div>
-            </div>
-        </div>
-    {% endfor %}
+    <h2 style="margin-top: 0;">{{ title }}</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th></th><th>This campaign</th><th>Next campaign</th><th>Change</th></tr></thead>
+            <tbody>
+            {% for key, new in after.items() %}
+                {% set old = before.get(key, 0) %}
+                <tr>
+                    <td>{{ key.replace("_", " ") }}</td>
+                    <td>{{ old|int }}%</td>
+                    <td><strong>{{ new|int }}%</strong></td>
+                    <td>{% if new > old %}<span class="delta-up">+{{ (new - old)|int }}</span>{% elif new < old %}<span class="delta-down">{{ (new - old)|int }}</span>{% else %}<span class="muted">0</span>{% endif %}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
     </div>
 </div>
+{%- endmacro %}
+
+{% if rec.recommended_pillar_mix or rec.recommended_format_mix %}
+<div class="two-col">
+    <div class="card">{{ compare(pillar_compare, "Pillar mix: now → recommended (%)") }}</div>
+    <div class="card">{{ compare(format_compare, "Format mix: now → recommended (%)") }}</div>
+</div>
+<details class="card"><summary><strong>Mix tables</strong></summary>
+<div class="two-col">
+    {{ mix_table("Pillar mix", current_pillar_mix, rec.recommended_pillar_mix) }}
+    {{ mix_table("Format mix", current_format_mix, rec.recommended_format_mix) }}
+</div>
+</details>
+{% endif %}
+
+{% if rec.recommended_posting_times %}
+<div class="card">
+    <h2 style="margin-top: 0;">Posting times</h2>
+    <p>{% for f, t in rec.recommended_posting_times.items() %}<span class="chip">{{ f.replace("_"," ") }} → {{ t }}</span> {% endfor %}</p>
+</div>
+{% endif %}
 
 <div class="card">
-    <h2 style="margin-top: 0;">Action items for next campaign</h2>
+    <h2 style="margin-top: 0;">Instructions passed to the AI planner</h2>
     <ul style="margin: 0 0 0 18px;">
-    {% for action in rec.action_items %}
-        <li>{{ action }}</li>
-    {% endfor %}
+    {% for action in rec.action_items %}<li>{{ action }}</li>{% endfor %}
     </ul>
 </div>
 
 <div class="card row">
-    <a class="btn btn-primary" href="/campaigns/new?previous_campaign_id={{ campaign.campaign_id }}">Create next campaign using these</a>
-    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/results">Back to results</a>
-    <span class="muted">Loop back to Campaign to apply these insights.</span>
+    <form method="post" action="/campaigns/{{ campaign.campaign_id }}/next" class="inline-form row">
+        <label for="next_days" style="font-weight:400;">Days</label>
+        <input type="number" id="next_days" name="duration_days" value="{{ campaign.duration_days }}" min="1" max="30" style="width: 80px;">
+        <button type="submit" class="btn-primary">Generate next campaign with these changes</button>
+    </form>
+    <a class="btn" href="/campaigns/new?previous_campaign_id={{ campaign.campaign_id }}">Adjust first&hellip;</a>
 </div>
+{% endif %}
+
+{% if follow_ups %}
+<p class="muted">Follow-up campaigns already created from this one:
+{% for c in follow_ups %}<a href="/campaigns/{{ c.campaign_id }}">{{ c.name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+{% endif %}
 {% endblock %}

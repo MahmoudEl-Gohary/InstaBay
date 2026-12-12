@@ -8,6 +8,11 @@
 </div>
 <p class="muted">{{ campaign.objective }} | Audience: {{ campaign.target_audience }}</p>
 
+{% if source_campaign %}
+<p class="muted">Optimized from <a href="/campaigns/{{ source_campaign.campaign_id }}">{{ source_campaign.name }}</a>
+{% if campaign.format_mix %} · format mix {% for k, v in campaign.format_mix.items() %}{{ k.replace("_"," ") }} {{ v|int }}{% if not loop.last %}/{% endif %}{% endfor %}{% endif %}</p>
+{% endif %}
+
 {% if campaign.optimization_context %}
 <div class="callout">
     <strong>Optimization insights applied:</strong>
@@ -21,20 +26,16 @@
     {{ stat(items|length ~ " / " ~ campaign.duration_days, "Generated") }}
     {{ stat(approved_count, "Approved", "ok") }}
     {{ stat(published_count, "Published", "info") }}
+    {{ stat(progress.measured, "Measured") }}
 </div>
 
 <div class="card">
-    <progress class="progress" value="{{ approved_count }}" max="{{ campaign.duration_days if campaign.duration_days > 0 else 1 }}"></progress>
-    <div class="row" style="margin-top: 12px;">
-        <a class="btn btn-primary" href="{{ next_action_url }}">{{ next_action_label }}</a>
-        <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/review">Review queue</a>
-        <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/publish">Publish</a>
-        <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/results">Results</a>
-        <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/improve">Improve</a>
-        {% if latest_job %}
-        <a class="btn" href="/jobs/{{ latest_job.job_id }}">Job ({{ latest_job.status.value }})</a>
-        {% endif %}
+    <div class="row">
+        <strong>Next:</strong>
+        <a class="btn btn-primary" href="{{ next_action_url }}">{{ next_action_label }} &rarr;</a>
+        {% if latest_job %}<span class="muted">Generation job: {{ latest_job.status.value }} ({{ latest_job.done }}/{{ latest_job.total }})</span>{% endif %}
     </div>
+    <p class="muted" style="margin-top: 8px;">Use the step bar above to jump to any stage of this campaign.</p>
 </div>
 
 <h2>Calendar</h2>
@@ -75,5 +76,8 @@
     </table>
 </div>
 
-<p class="muted">Campaign ID: <code>{{ campaign.campaign_id }}</code></p>
+<div class="row" style="justify-content: space-between; margin-top: 24px;">
+    <p class="muted">Campaign ID: <code>{{ campaign.campaign_id }}</code></p>
+    <a class="btn btn-danger" href="/campaigns/{{ campaign.campaign_id }}/delete">Delete campaign…</a>
+</div>
 {% endblock %}

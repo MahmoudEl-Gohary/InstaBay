@@ -2,7 +2,8 @@
 {% block title %}Benchmarks — Insta Bay{% endblock %}
 {% block content %}
 <h1>Benchmarks</h1>
-<p class="muted">Latest saved benchmark run from <code>benchmarks/results.json</code>.</p>
+<p class="muted">Latest saved benchmark run from <code>benchmarks/results.json</code>. Live runs take several minutes on the Gemini free tier and run in the background.</p>
+{% if benchmark_status %}<p class="chip">Status: {{ benchmark_status }}</p>{% endif %}
 
 <div class="card row">
     <form method="post" action="/benchmarks/run" class="inline-form">

@@ -7,11 +7,11 @@ from typing import Any
 
 import httpx
 
-from app.core.hashing import compute_content_hash
 from app.publishing.base import PublisherAdapter
+from app.publishing.graph_plan import approval_block_reason, build_caption, build_request_plan, caption_problems
 from app.schemas.campaign import ContentFormat
 from app.schemas.content import ContentItem, ContentStatus
-from app.schemas.operations import ApprovalStatus, PublishingResult, PublishingStatus
+from app.schemas.operations import PublishingResult, PublishingStatus
 from app.storage.repository import MarketingRepository
 
 
@@ -92,23 +92,19 @@ class MetaGraphPublisher(PublisherAdapter):
         if existing is not None and existing.status == PublishingStatus.PUBLISHED and not existing.is_mock:
             return existing
 
-        latest_approval = self._repo.get_latest_approval(content_id)
-        if latest_approval is None or latest_approval.status != ApprovalStatus.APPROVED:
+        plan = build_request_plan(
+            item, self._ig_user_id, self._graph_version, self._default_image_url, self._default_video_url
+        )
+        reason = approval_block_reason(self._repo, item) or (
+            ("Publishing blocked: " + " ".join(caption_problems(item))) if caption_problems(item) else None
+        )
+        if reason:
             blocked = PublishingResult(
                 content_id=content_id,
                 status=PublishingStatus.BLOCKED,
                 is_mock=False,
-                error_message="Publishing blocked: explicit human approval is required.",
-            )
-            self._repo.save_publishing_result(blocked)
-            return blocked
-
-        if latest_approval.content_hash and latest_approval.content_hash != compute_content_hash(item):
-            blocked = PublishingResult(
-                content_id=content_id,
-                status=PublishingStatus.BLOCKED,
-                is_mock=False,
-                error_message="Publishing blocked: content changed after approval (hash mismatch).",
+                error_message=reason,
+                request_plan=plan,
             )
             self._repo.save_publishing_result(blocked)
             return blocked
@@ -123,6 +119,7 @@ class MetaGraphPublisher(PublisherAdapter):
                     error_message=(
                         f"Meta publishing quota reached ({quota['quota_usage']}/{quota['quota_total']} in 24h)."
                     ),
+                    request_plan=plan,
                 )
                 self._repo.save_publishing_result(blocked)
                 return blocked
@@ -139,6 +136,7 @@ class MetaGraphPublisher(PublisherAdapter):
                 status=PublishingStatus.FAILED,
                 is_mock=False,
                 error_message=f"Meta Graph API error: {safe_err}",
+                request_plan=plan,
             )
             self._repo.save_publishing_result(failed)
             return failed
@@ -148,14 +146,14 @@ class MetaGraphPublisher(PublisherAdapter):
             status=PublishingStatus.PUBLISHED,
             media_id=media_id,
             is_mock=False,
+            request_plan=plan,
         )
         self._repo.save_publishing_result(published)
         self._repo.update_content_status(content_id, ContentStatus.PUBLISHED)
         return published
 
     def _build_caption(self, item: ContentItem) -> str:
-        tags = " ".join(item.post.hashtags)
-        return f"{item.post.arabic_caption}\n\n{item.post.english_caption}\n\n{tags}".strip()
+        return build_caption(item)
 
     def _create_container(self, item: ContentItem) -> str:
         caption = self._build_caption(item)
@@ -166,6 +164,7 @@ class MetaGraphPublisher(PublisherAdapter):
                 raise ValueError("Public video_url is required to publish a Reel via Meta Graph API.")
             params["media_type"] = "REELS"
             params["video_url"] = self._default_video_url
+            params["share_to_feed"] = "true"
         elif item.content_format == ContentFormat.CAROUSEL:
             if not self._default_image_url:
                 raise ValueError("Public image_url is required to publish a Carousel via Meta Graph API.")

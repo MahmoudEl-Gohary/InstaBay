@@ -1,7 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Job {{ job.job_id }} — Insta Bay{% endblock %}
+{% block title %}Generating — {{ ctx_campaign.name if ctx_campaign else job.job_id }}{% endblock %}
 {% block content %}
-<h1>{% if is_terminal %}Generation finished{% else %}Generating your campaign{% endif %}</h1>
-<p class="muted">Job ID: <code>{{ job.job_id }}</code> | Campaign: <a href="/campaigns/{{ job.campaign_id }}">{{ job.campaign_id }}</a> | Updates every 2s while running (or refresh manually).</p>
+<h1>{% if is_terminal %}Generation finished{% else %}Generating your campaign&hellip;{% endif %}</h1>
+<p class="muted">
+    {% if is_live %}Each slot: generate &rarr; validate &rarr; score by judge <code>{{ judge_model }}</code> &rarr; one automatic rewrite if below threshold. Free-tier pacing applies, so expect ~10–20 s per slot.{% else %}Offline demo: template copy, no judge scoring.{% endif %}
+    This page updates every 2 seconds.
+</p>
 {% include "_job_status.html" %}
 {% endblock %}

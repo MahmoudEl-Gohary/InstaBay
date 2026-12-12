@@ -1,6 +1,60 @@
 # Changelog
 
-All correctness, safety, and UX fixes implemented in the rebuild:
+## 2026-12-12 — Brief audit: live LLM, closed loop, navigation
+
+Audited against `InstaBay_AI_Challenge_Brief.docx`. Full traceability: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
+
+### LLM layer
+- Generator `gemini-3.5-flash-lite` plus an **independent judge** `gemini-3.5-flash`. `JUDGE_MODEL` was previously displayed but never used. Judge failures fall back to the generator, and the model that actually judged is recorded on each evaluation.
+- Per-model request pacing shared across threads (`GEMINI_RPM`, `JUDGE_RPM`). HTTP 429 honours the server's `retryDelay`, and malformed JSON is retried.
+- Input/output tokens recorded per item; cost computed from `LLM_PRICE_*_PER_M_USD` instead of a flat constant.
+- Judge rubric rewritten: 7 anchored dimensions, including the new `arabic_naturalness` and AR/EN parity, plus `critical_issue`, with problems and suggestions shown to the reviewer.
+- All prompts are templated from the brand (no hard-coded brand name or location). The revision prompt now carries the brand guardrails.
+
+### Planning & optimization loop
+- New deterministic **slot planner** (`app/planner/slot_plan.py`): the pillar mix, format mix, audiences and posting times are honoured exactly, and the LLM only writes the idea and CTA. The form's mix fields were previously validated and then discarded.
+- Optimizer outputs a structured pillar mix, format mix and best posting time per format: bounded `(score/mean)^3` reweighting with floors.
+- One-click **Generate next campaign** from Improve. Campaigns record `source_campaign_id` and the mixes they used.
+
+### Publishing & measurement
+- `MetaGraphPublisher` is now actually selected when `PUBLISHING_MODE=live` and credentials are set.
+- Dry run records the exact Graph API calls and enforces the approval hash, the 2,200-character / 30-hashtag limits, and the 50-per-24 h cap.
+- Only **published** items are measured, with one idempotent row per item. Live media use Instagram Insights.
+- New brand-agnostic, content-aware simulated audience (`app/analytics/simulator.py`) replaces two inconsistent synthetic models that hard-coded pillar names.
+- Analytics adds breakdowns by format × posting hour and by CTA intent, plus Reel watch-through.
+
+### Safety
+- Content failing blocking checks cannot be approved (UI, bulk approve, and the API returns 409).
+- Regenerate runs the full validator + judge + revision gate.
+
+### UX & navigation
+- The step bar follows the campaign being viewed and every step is a link. Added a campaign context and switch bar.
+- Next-action guidance on Home and the campaign page follows real loop progress.
+- "Approve & next" jumps to the next item still needing a decision.
+- Results and Improve show guided empty states, and the Improve GET is read-only.
+- The new-campaign form takes objectives from the brand, estimates from job history, and is prefilled by the optimizer.
+- The brand page has an editable brief and shows the hashtag system and visual direction.
+- Redirect messages are URL-encoded. The live benchmark runs in the background.
+
+### Dashboard & visuals
+- `/campaigns` is now a **Dashboard**:
+  - portfolio KPIs;
+  - "what works best" (pillar, format, format × time, CTA, top post, each shown with the numbers behind it);
+  - "did the optimizer help?" (each optimized campaign vs its source);
+  - bar charts and a loop-progress funnel.
+- **Campaign deletion**, single or bulk, always via a confirmation page showing exactly what will be removed. It is blocked while a job is running, warns about live Instagram posts, and is recorded in the audit log. Also available as `DELETE /api/campaigns/{id}`, plus `GET /api/dashboard`.
+- Results page: highlights, a comparison against the source campaign, and charts by pillar, format, posting hour, CTA type and post.
+- Improve page: current vs recommended mix charts.
+- Charts are JS-free HTML/CSS. Each has hover tooltips, visible value labels and a table view, and uses a colour palette validated for colour-blind separation.
+- Real environment variables now override `.env`. Previously `.env` silently won.
+
+### Benchmarks & docs
+- The benchmark uses the same service code path as the app. It reports a live content loop, a self-judge bias check, a policy simulation across 10 worlds × 10 seeds (with pillar-diversity), and autonomy and cost computed from actual counts.
+- The unverifiable "human baseline" is no longer reported. A blind Arabic rating sheet is generated instead.
+- `scripts/export_deliverables.py` renders `docs/BRAND.md` and the sample calendar from live data.
+- Rewrote README, ARCHITECTURE, RESEARCH, DECISIONS, REQUIREMENTS (coverage matrix) and GO_LIVE.
+
+## Earlier rebuild
 
 ## Phase 1 — Backend Foundation
 - Added SQLite tables `jobs`, `job_items`, `audit_log`, `settings_kv`, plus `content_hash`, `planned_date`, and `scheduled_at` columns (`app/storage/database.py`, `app/storage/repository.py`).

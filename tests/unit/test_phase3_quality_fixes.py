@@ -60,7 +60,7 @@ def test_validator_arabic_avoid_reel_duration_length_and_duplicates() -> None:
     )
     res_ar = validator.validate(ar_bad, brand)
     assert res_ar.is_valid is False
-    assert any("Arabic" in e for e in res_ar.errors)
+    assert any("أرخص" in e for e in res_ar.errors)
 
     # Reel duration mismatch (>1s)
     reel_mismatch = ContentItem(

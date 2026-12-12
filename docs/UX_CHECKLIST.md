@@ -12,3 +12,9 @@
 | Technical details (hashes, tokens, raw JSON) are collapsed by default | PASS | `<details class="card">` used for Meta panel, History panel, Job technical details, and Activity JSON |
 | Mobile layout usable at 375px wide without page-level horizontal scroll | PASS | `@media (max-width: 720px)` stacks columns and wraps wide tables in `.table-wrap` |
 | Works with JavaScript disabled for all reads and form posts | PASS | Standard HTML `<form method="post">` + Post/Redirect/Get; HTMX is used only for `/jobs/{id}/partial` polling |
+| Step bar links point to the campaign being viewed; every step reachable | PASS | `tests/integration/test_ui_loop.py::test_step_bar_links_follow_the_viewed_campaign` |
+| Full loop (create → approve → publish → measure → improve → next campaign) using only buttons | PASS | `tests/integration/test_ui_loop.py::test_full_loop_through_html` |
+| Invalid content cannot be approved from any entry point | PASS | `test_cannot_approve_content_that_fails_blocking_checks` (HTML, bulk, API 409) |
+| Empty states guide to the previous step (Results before publish, Improve before results) | PASS | Same loop test |
+| Dashboard shows cross-campaign winners with their numbers, optimizer before/after, and charts with table views | PASS | `test_dashboard_charts_and_campaign_delete` |
+| Campaign delete is two-step (confirm page lists what is removed), blocked while generating, audited | PASS | Same test (GET never deletes; POST without confirmation redirects) |

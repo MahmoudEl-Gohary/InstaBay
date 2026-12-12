@@ -10,7 +10,9 @@
         <dt>GEMINI_API_KEY</dt>
         <dd>{% if settings.is_live_llm_enabled %}<span class="badge badge-ok">Set</span>{% else %}<span class="badge badge-muted">Not set</span>{% endif %}</dd>
         <dt>Generator model</dt><dd><code>{{ settings.gemini_model }}</code></dd>
-        <dt>Judge model</dt><dd><code>{{ settings.effective_judge_model }}</code></dd>
+        <dt>Judge model</dt><dd><code>{{ settings.effective_judge_model }}</code> {% if settings.uses_separate_judge %}<span class="badge badge-ok">independent judge</span>{% else %}<span class="badge badge-warn">same as generator (self-judging)</span>{% endif %}</dd>
+        <dt>Pacing</dt><dd>Generator {{ settings.gemini_rpm|int }} RPM · judge {{ settings.judge_rpm|int }} RPM (429 responses honour the server retry delay)</dd>
+        <dt>Cost estimate basis</dt><dd>${{ settings.price_input_per_m_usd }} / 1M input · ${{ settings.price_output_per_m_usd }} / 1M output tokens <span class="muted">(set LLM_PRICE_*_PER_M_USD)</span></dd>
         <dt>Pass threshold</dt><dd>{{ settings.eval_pass_threshold }}</dd>
         <dt>Max automatic revisions</dt><dd>{{ settings.max_revisions }}</dd>
     </dl>
@@ -29,6 +31,9 @@
         <dt>IG_USER_ID</dt>
         <dd>{% if settings.ig_user_id %}<span class="badge badge-ok">Set</span>{% else %}<span class="badge badge-muted">Not set</span>{% endif %}</dd>
         <dt>Graph API version</dt><dd><code>{{ settings.meta_graph_version }}</code></dd>
+        <dt>Active adapter</dt><dd>{% if live_publishing %}<span class="badge badge-bad">MetaGraphPublisher (live)</span>{% else %}<span class="badge badge-muted">Dry run (MockInstagramPublisher)</span>{% endif %}</dd>
+        <dt>Media URLs</dt><dd>Image: {{ "set" if settings.meta_image_url else "not set" }} · Video: {{ "set" if settings.meta_video_url else "not set" }}</dd>
+        <dt>24 h publish cap</dt><dd>{{ settings.ig_daily_publish_limit }} (live mode reads the real value from <code>content_publishing_limit</code>)</dd>
     </dl>
 </div>
 

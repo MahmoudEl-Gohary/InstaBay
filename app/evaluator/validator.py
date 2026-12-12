@@ -16,13 +16,6 @@ _UNVERIFIED_OFFER_PATTERN = re.compile(
     r"(\b\d{1,3}%\s*off\b|\bfree\s+flight|\bguaranteed\s+lowest|\$\s*\d+|خصم\s*\d+%)",
     re.IGNORECASE,
 )
-_ARABIC_AVOID_PHRASES = (
-    "أرخص",
-    "الأفضل في العالم",
-    "تذكرة مجانية",
-    "احجز الآن أو ستفوتك الفرصة للأبد",
-    "أقل سعر مضمون",
-)
 _MAX_CAPTION_CHARS = 2200
 _MIN_CAPTION_WARN_CHARS = 20
 
@@ -74,6 +67,12 @@ class ContentValidator:
             for tag in post.hashtags:
                 if not tag.startswith("#") or len(tag) < 2 or " " in tag:
                     errors.append(f"Invalid hashtag format: '{tag}'.")
+            lowered = [t.lower() for t in post.hashtags]
+            if len(set(lowered)) != len(lowered):
+                warnings.append("Duplicate hashtags detected.")
+            branded = {t.lower() for t in brand.hashtag_strategy.branded_tags}
+            if branded and not branded.intersection(lowered):
+                warnings.append("No branded hashtag used (brand hashtag system expects at least one).")
             max_tags = brand.hashtag_strategy.max_hashtags_per_post
             if len(post.hashtags) > max_tags:
                 warnings.append(f"Hashtag count ({len(post.hashtags)}) exceeds brand limit ({max_tags}).")
@@ -85,10 +84,6 @@ class ContentValidator:
         for forbidden in brand.words_and_claims_to_avoid:
             if forbidden.lower() in combined_text:
                 errors.append(f"Prohibited phrase or claim detected: '{forbidden}'.")
-
-        for ar_forbidden in _ARABIC_AVOID_PHRASES:
-            if ar_forbidden in ar_text:
-                errors.append(f"Prohibited Arabic phrase or claim detected: '{ar_forbidden}'.")
 
         if _UNVERIFIED_OFFER_PATTERN.search(combined_text):
             errors.append("Unsupported pricing or promotional claim detected.")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from enum import Enum
+from typing import Any
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -42,7 +43,11 @@ class PublishingStatus(str, Enum):
 
 
 class PublishingResult(BaseModel):
-    """Result returned by a PublisherAdapter implementation."""
+    """Result returned by a PublisherAdapter implementation.
+
+    ``request_plan`` lists the exact Graph API calls that were (live) or would have been (dry run)
+    made, with the access token redacted, so dry runs are auditable against the real flow.
+    """
 
     publish_id: str = Field(default_factory=lambda: f"pub_{uuid4().hex[:8]}")
     content_id: str
@@ -50,6 +55,7 @@ class PublishingResult(BaseModel):
     media_id: str | None = None
     is_mock: bool = True
     error_message: str | None = None
+    request_plan: list[dict[str, Any]] = Field(default_factory=list)
     published_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -76,6 +82,7 @@ class EngagementMetrics(BaseModel):
     shares: int = Field(..., ge=0)
     views: int = Field(default=0, ge=0)
     watch_through_rate: float | None = Field(default=None, ge=0.0, le=1.0)
+    posting_hour: str = Field(default="na", description="Hour bucket (HH, Cairo time) the asset was posted in.")
     data_source: DataSourceType = DataSourceType.SYNTHETIC
     recorded_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -90,6 +97,9 @@ class AnalyticsSummary(BaseModel):
     by_pillar: dict[str, dict[str, float]] = Field(default_factory=dict)
     by_format: dict[str, dict[str, float]] = Field(default_factory=dict)
     by_audience: dict[str, dict[str, float]] = Field(default_factory=dict)
+    by_format_hour: dict[str, dict[str, float]] = Field(default_factory=dict)
+    by_cta_intent: dict[str, dict[str, float]] = Field(default_factory=dict)
+    average_watch_through: float | None = None
     data_sources_present: list[DataSourceType] = Field(default_factory=list)
 
 
@@ -101,6 +111,9 @@ class OptimizationRecommendation(BaseModel):
     top_performing_pillar: str | None = None
     weakest_performing_pillar: str | None = None
     recommended_format_mix: dict[str, float] = Field(default_factory=dict)
+    recommended_pillar_mix: dict[str, float] = Field(default_factory=dict)
+    recommended_posting_times: dict[str, str] = Field(default_factory=dict)
+    sample_size: int = 0
     experimentation_reserve_pct: int = Field(default=25, ge=10, le=50)
     action_items: list[str] = Field(default_factory=list)
     rationale: str = Field(..., min_length=5)

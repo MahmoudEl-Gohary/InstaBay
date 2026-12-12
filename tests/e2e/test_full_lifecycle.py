@@ -55,21 +55,36 @@ def test_complete_end_to_end_feedback_loop(tmp_path: Path) -> None:
     assert published.status == PublishingStatus.PUBLISHED
     assert orch.repo.get_content_item(first_item.content_id).status == ContentStatus.PUBLISHED  # type: ignore[union-attr]
 
-    # Analyze synthetic metrics & optimize
+    # Only published items are measured: publish the rest of the approved batch
+    for outcome in run1.outcomes[2:]:
+        orch.approve_content(outcome.item.content_id, ApprovalStatus.APPROVED)
+        assert orch.publish_content(outcome.item.content_id).status == PublishingStatus.PUBLISHED
+
     summary1, rec1 = orch.simulate_and_analyze_campaign(run1.campaign.campaign_id)
-    assert summary1.total_items == 7
+    assert summary1.total_items == 6  # the rejected item is never measured
     assert rec1.top_performing_pillar is not None
     assert len(rec1.action_items) >= 3
+    assert sum(rec1.recommended_pillar_mix.values()) == 100
+    assert sum(rec1.recommended_format_mix.values()) == 100
 
-    # Campaign 2 consumes optimization insights
+    # Re-ingesting is idempotent (stable metric ids per item)
+    orch.simulate_and_analyze_campaign(run1.campaign.campaign_id)
+    assert len(orch.repo.list_metrics_for_campaign(run1.campaign.campaign_id)) == 6
+
+    # Campaign 2 consumes the structured recommendation
     run2 = orch.run_campaign_pipeline(
         name="E2E Optimized Campaign",
         objective="Increase save rate using prior campaign insights",
         target_audience="All Segments",
         duration_days=7,
         optimization_insights=rec1.action_items,
+        pillar_mix=rec1.recommended_pillar_mix,
+        format_mix=rec1.recommended_format_mix,
+        posting_time_by_format=rec1.recommended_posting_times,
+        source_campaign_id=run1.campaign.campaign_id,
     )
     assert run2.campaign.optimization_context == rec1.action_items
+    assert run2.campaign.source_campaign_id == run1.campaign.campaign_id
     assert len(run2.outcomes) == 7
 
 
@@ -93,4 +108,4 @@ def test_e2e_publishing_failure_and_insufficient_analytics(tmp_path: Path) -> No
     empty_summary = orch.analytics_engine.analyze([])
     empty_rec = orch.optimizer.recommend("cmp_none", empty_summary)
     assert empty_rec.top_performing_pillar is None
-    assert "Insufficient" in empty_rec.action_items[0]
+    assert "Not enough" in empty_rec.action_items[0]

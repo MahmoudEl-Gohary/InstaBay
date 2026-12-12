@@ -80,6 +80,29 @@ class MarketingRepository:
             ).fetchall()
         return [Campaign.model_validate_json(r["payload_json"]) for r in rows]
 
+    def delete_campaign(self, campaign_id: str) -> int:
+        """Delete a campaign and everything derived from it (content, evaluations, approvals,
+        publishing events, metrics, recommendations, jobs). Returns the number of content items removed.
+
+        Child rows are deleted explicitly (not only via ON DELETE CASCADE) so databases created
+        before foreign keys were enforced are cleaned up too. The audit log is kept on purpose.
+        """
+        with get_connection(self._db_path) as conn:
+            ids = [r["content_id"] for r in conn.execute(
+                "SELECT content_id FROM content_items WHERE campaign_id = ?", (campaign_id,)
+            ).fetchall()]
+            for table in ("evaluations", "approval_events", "publishing_events", "engagement_metrics"):
+                conn.executemany(f"DELETE FROM {table} WHERE content_id = ?", [(i,) for i in ids])
+            conn.execute("DELETE FROM engagement_metrics WHERE campaign_id = ?", (campaign_id,))
+            conn.execute("DELETE FROM optimization_recommendations WHERE campaign_id = ?", (campaign_id,))
+            conn.execute(
+                "DELETE FROM job_items WHERE job_id IN (SELECT job_id FROM jobs WHERE campaign_id = ?)", (campaign_id,)
+            )
+            conn.execute("DELETE FROM jobs WHERE campaign_id = ?", (campaign_id,))
+            conn.execute("DELETE FROM content_items WHERE campaign_id = ?", (campaign_id,))
+            conn.execute("DELETE FROM campaigns WHERE campaign_id = ?", (campaign_id,))
+        return len(ids)
+
     def save_content_item(self, item: ContentItem) -> None:
         """Insert or update a ContentItem record."""
         with get_connection(self._db_path) as conn:
@@ -244,8 +267,9 @@ class MarketingRepository:
             conn.execute(
                 """
                 INSERT INTO publishing_events (
-                    publish_id, content_id, status, media_id, is_mock, error_message, published_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    publish_id, content_id, status, media_id, is_mock, error_message, published_at,
+                    request_plan_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     result.publish_id,
@@ -255,6 +279,7 @@ class MarketingRepository:
                     1 if result.is_mock else 0,
                     result.error_message,
                     result.published_at.isoformat(),
+                    json.dumps(result.request_plan, ensure_ascii=False),
                 ),
             )
 
@@ -263,7 +288,8 @@ class MarketingRepository:
         with get_connection(self._db_path) as conn:
             row = conn.execute(
                 """
-                SELECT publish_id, content_id, status, media_id, is_mock, error_message, published_at
+                SELECT publish_id, content_id, status, media_id, is_mock, error_message, published_at,
+                       request_plan_json
                 FROM publishing_events
                 WHERE content_id = ?
                 ORDER BY published_at DESC, rowid DESC
@@ -281,6 +307,7 @@ class MarketingRepository:
             is_mock=bool(row["is_mock"]),
             error_message=row["error_message"],
             published_at=row["published_at"],
+            request_plan=json.loads(row["request_plan_json"] or "[]"),
         )
 
     def save_engagement_metrics(self, metrics: EngagementMetrics) -> None:
@@ -292,7 +319,8 @@ class MarketingRepository:
                     metric_id, content_id, campaign_id, data_source, payload_json, recorded_at
                 ) VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT(metric_id) DO UPDATE SET
-                    payload_json=excluded.payload_json
+                    payload_json=excluded.payload_json,
+                    recorded_at=excluded.recorded_at
                 """,
                 (
                     metrics.metric_id,

@@ -51,15 +51,24 @@ def test_planner_generates_valid_seven_day_calendar() -> None:
     assert all(item.pillar in brand.pillar_names for item in baseline.calendar_items)
     assert any(item.content_format == ContentFormat.REEL for item in baseline.calendar_items)
 
+    # The optimizer's structured mix is honoured exactly by the slot planner
     optimized = planner.create_campaign(
         brand=brand,
         name="Optimized Campaign",
         objective="Increase save rate",
         target_audience="All Segments",
-        duration_days=7,
-        optimization_insights=["Increase Reel share for Red Sea & Reef Discovery"],
+        duration_days=10,
+        optimization_insights=["Lean into reels"],
+        pillar_mix={brand.pillar_names[0]: 50, brand.pillar_names[1]: 30, brand.pillar_names[2]: 10, brand.pillar_names[3]: 10},
+        format_mix={"reel": 60, "carousel": 20, "feed_post": 20},
+        posting_time_by_format={"reel": "19:30 EET"},
     )
-    assert optimized.calendar_items[5].content_format == ContentFormat.REEL
+    formats = [i.content_format for i in optimized.calendar_items]
+    assert formats.count(ContentFormat.REEL) == 6
+    assert [i.pillar for i in optimized.calendar_items].count(brand.pillar_names[0]) == 5
+    assert all(i.suggested_posting_time == "19:30 EET" for i in optimized.calendar_items if i.content_format == ContentFormat.REEL)
+    # Same format never runs on consecutive days when avoidable
+    assert all(a != b or a == ContentFormat.REEL for a, b in zip(formats, formats[1:]))
 
 
 def test_generator_creates_bilingual_post_and_reel() -> None:

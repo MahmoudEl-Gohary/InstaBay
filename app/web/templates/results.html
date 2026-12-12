@@ -1,75 +1,117 @@
 {% extends "base.html" %}
 {% from "_macros.html" import empty_state, stat with context %}
+{% from "_charts.html" import hbar, compare, mix with context %}
 {% block title %}Results — {{ campaign.name }}{% endblock %}
 {% block content %}
 <h1>Results: {{ campaign.name }}</h1>
+<p class="muted">Only published items are measured. {% if live_insights %}Live-published posts are read from Instagram Insights (<code>GET /{media-id}/insights</code>).{% else %}Dry-run posts are measured by the content-aware simulated audience (see docs/RESEARCH.md) — it reacts to format, posting time, CTA and Reel hook/length, never to hard-coded numbers.{% endif %}</p>
 
 <div class="card row">
     <form method="post" action="/campaigns/{{ campaign.campaign_id }}/results/ingest" class="inline-form">
-        <button type="submit" class="btn-primary">Load simulated metrics</button>
+        <button type="submit" class="btn-primary" {% if published_count == 0 %}disabled{% endif %}>
+            {% if summary.total_items %}Refresh metrics{% else %}Load metrics{% endif %} for {{ published_count }} published item(s)
+        </button>
     </form>
-    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/improve">Next: Improve next campaign</a>
+    {% if published_count == 0 %}
+    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/publish">Publish approved items first</a>
+    {% endif %}
+    {% if summary.total_items %}<a class="btn" href="/campaigns/{{ campaign.campaign_id }}/improve">Next: Improve &rarr;</a>{% endif %}
 </div>
 
 {% if summary.total_items == 0 %}
-{{ empty_state("No metrics loaded for this campaign yet.", "", "") }}
+{{ empty_state("No metrics yet. Publish (dry run is fine) and then load metrics.", "", "") }}
 {% else %}
 <div class="callout">
     <strong>Data source:</strong> {{ summary.data_sources_present | map(attribute='value') | join(", ") }}
-    (Simulated data is generated with a fixed seed for pipeline verification, not real Instagram results.)
+    {% if "synthetic" in summary.data_sources_present | map(attribute='value') | list %}— simulated audience, not real Instagram results.{% endif %}
 </div>
 
 <div class="stat-grid">
-    {{ stat(summary.total_items, "Items") }}
-    {{ stat(summary.average_reach, "Avg reach") }}
+    {{ stat(summary.total_items, "Measured items") }}
+    {{ stat(summary.average_reach|int, "Avg reach") }}
     {{ stat(summary.average_engagement_rate ~ "%", "Avg engagement rate", "info") }}
     {{ stat(summary.average_save_rate ~ "%", "Avg save rate", "ok") }}
+    {% if summary.average_watch_through is not none %}{{ stat((summary.average_watch_through * 100)|round(1) ~ "%", "Reel watch-through") }}{% endif %}
 </div>
 
-<div class="two-col">
-    <div>
-        <h2>By content pillar</h2>
-        <div class="table-wrap">
-            <table>
-                <thead><tr><th>Pillar</th><th>Avg reach</th><th>Eng %</th><th>Save %</th></tr></thead>
-                <tbody>
-                {% for key, stats in summary.by_pillar.items() %}
-                    <tr><td>{{ key }}</td><td>{{ stats.avg_reach }}</td><td>{{ stats.avg_engagement_rate }}%</td><td>{{ stats.avg_save_rate }}%</td></tr>
-                {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
-    <div>
-        <h2>By format</h2>
-        <div class="table-wrap">
-            <table>
-                <thead><tr><th>Format</th><th>Avg reach</th><th>Eng %</th><th>Save %</th></tr></thead>
-                <tbody>
-                {% for key, stats in summary.by_format.items() %}
-                    <tr><td>{{ key }}</td><td>{{ stats.avg_reach }}</td><td>{{ stats.avg_engagement_rate }}%</td><td>{{ stats.avg_save_rate }}%</td></tr>
-                {% endfor %}
-                </tbody>
-            </table>
-        </div>
+{% macro breakdown(title, data, key_label) -%}
+<div>
+    <h2>{{ title }}</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>{{ key_label }}</th><th>n</th><th>Avg reach</th><th>Eng %</th><th>Save %</th><th>Share %</th></tr></thead>
+            <tbody>
+            {% for key, st in data.items()|sort(attribute="1.avg_save_rate", reverse=true) %}
+                <tr><td>{{ key.replace("_", " ") }}</td><td>{{ st.n|int }}</td><td>{{ st.avg_reach|int }}</td><td>{{ st.avg_engagement_rate }}%</td><td><strong>{{ st.avg_save_rate }}%</strong></td><td>{{ st.avg_share_rate }}%</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
     </div>
 </div>
+{%- endmacro %}
+
+<h2>Highlights</h2>
+<div class="highlight-grid">
+    {% for b in best %}<div class="highlight"><div class="k">{{ b.title }}</div><div class="v">{{ b.label }}</div><div class="muted">{{ b.detail }}</div></div>{% endfor %}
+</div>
+<p class="muted">“Best” = highest 2 × save rate + engagement rate (the optimizer's objective). Small groups (low n) are noisy — check n before acting.</p>
+
+{% if vs_parent %}
+<h2>Compared with “{{ parent.name }}” (the campaign this one learned from)</h2>
+<div class="chart-grid card">
+    {{ compare(vs_parent, "Overall rates") }}
+    {{ compare(vs_parent_format, "Save rate by format") }}
+</div>
+{% endif %}
+
+<h2>Charts</h2>
+<div class="chart-grid card">
+    {{ hbar(pillar_chart, "Save rate by content pillar", "dashed line = campaign average") }}
+    {{ hbar(format_chart, "Save rate by format") }}
+</div>
+<div class="chart-grid card">
+    {{ hbar(hour_chart, "Save rate by format × posting hour") }}
+    {% if cta_chart %}{{ hbar(cta_chart, "Save rate by what the CTA asks for") }}{% else %}{{ hbar(eng_pillar_chart, "Engagement rate by pillar") }}{% endif %}
+</div>
+<div class="chart-grid card">
+    {{ hbar(item_chart, "Save rate per post") }}
+    <div>
+        {% if pillar_mix %}{{ mix(pillar_mix, "Pillar mix this campaign used") }}{% endif %}
+        {% if format_mix %}{{ mix(format_mix, "Format mix this campaign used") }}{% endif %}
+        {% if cta_chart %}{{ hbar(eng_pillar_chart, "Engagement rate by pillar") }}{% endif %}
+    </div>
+</div>
+
+<details class="card">
+<summary><strong>Breakdown tables</strong></summary>
+<div class="two-col">
+    {{ breakdown("By content pillar", summary.by_pillar, "Pillar") }}
+    {{ breakdown("By format", summary.by_format, "Format") }}
+</div>
+<div class="two-col">
+    {{ breakdown("By format @ posting hour", summary.by_format_hour, "Format @ hour") }}
+    {% if summary.by_cta_intent %}{{ breakdown("By CTA intent", summary.by_cta_intent, "CTA asks to") }}{% endif %}
+</div>
+
+</details>
 
 <h2>Per-item metrics</h2>
 <div class="table-wrap">
     <table>
-        <thead><tr><th>Item</th><th>Pillar</th><th>Format</th><th>Reach</th><th>Likes</th><th>Comments</th><th>Saves</th><th>Shares</th><th>Source</th></tr></thead>
+        <thead><tr><th>Item</th><th>Pillar</th><th>Format</th><th>Hour</th><th>Reach</th><th>Likes</th><th>Comments</th><th>Saves</th><th>Shares</th><th>Watch-through</th><th>Source</th></tr></thead>
         <tbody>
         {% for m in metrics %}
             <tr>
                 <td><a href="/content/{{ m.content_id }}">{{ m.content_id }}</a></td>
                 <td>{{ m.pillar }}</td>
                 <td>{{ m.content_format.value.replace("_", " ").title() }}</td>
+                <td>{{ m.posting_hour }}:00</td>
                 <td>{{ m.reach }}</td>
                 <td>{{ m.likes }}</td>
                 <td>{{ m.comments }}</td>
                 <td>{{ m.saves }}</td>
                 <td>{{ m.shares }}</td>
+                <td>{{ ((m.watch_through_rate or 0) * 100)|round(1) ~ "%" if m.watch_through_rate is not none else "-" }}</td>
                 <td>{{ m.data_source.value }}</td>
             </tr>
         {% endfor %}
