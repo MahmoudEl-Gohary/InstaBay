@@ -46,6 +46,11 @@ def _base_ctx(
     return {
         "request": request,
         "current_step": current_step,
+        "campaigns_count": len(campaigns),
+        "llm_label": "Live Gemini" if svc.settings.is_live_llm_enabled else "Offline demo",
+        "is_offline_mode": not svc.settings.is_live_llm_enabled,
+        "publishing_mode": svc.settings.publishing_mode,
+        "show_offline_banner": (not svc.settings.is_live_llm_enabled) and current_step in (3, 4, 5),
         "status_line": status_line or (
             f"Campaigns: {len(campaigns)} | "
             f"LLM: {'Live Gemini' if svc.settings.is_live_llm_enabled else 'Offline demo'} | "

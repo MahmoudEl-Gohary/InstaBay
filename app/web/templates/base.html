@@ -8,18 +8,26 @@
     <script src="/static/htmx.min.js" defer></script>
 </head>
 <body>
+{% set cur_path = request.url.path if request else "/" %}
 <div class="container">
     <nav class="top-nav" aria-label="Main navigation">
         <a href="/" class="brand-link">Insta Bay</a>
-        <a href="/brand">Brand</a>
-        <a href="/campaigns">Campaigns</a>
-        <a href="/benchmarks">Benchmarks</a>
-        <a href="/activity">Activity</a>
-        <a href="/settings">Settings</a>
-        <a href="/docs">API Docs</a>
+        <a href="/" {% if cur_path == "/" %}aria-current="page"{% endif %}>Home</a>
+        <a href="/campaigns" {% if cur_path.startswith("/campaigns") or cur_path.startswith("/jobs") or cur_path.startswith("/content") %}aria-current="page"{% endif %}>Campaigns</a>
+        <a href="/brand" {% if cur_path.startswith("/brand") %}aria-current="page"{% endif %}>Brand</a>
+        <a href="/settings" {% if cur_path.startswith("/settings") %}aria-current="page"{% endif %}>Settings</a>
+        <details class="nav-more">
+            <summary>More</summary>
+            <div class="nav-more-menu">
+                <a href="/benchmarks" {% if cur_path.startswith("/benchmarks") %}aria-current="page"{% endif %}>Benchmarks</a>
+                <a href="/activity" {% if cur_path.startswith("/activity") %}aria-current="page"{% endif %}>Activity</a>
+                <a href="/docs">API Docs</a>
+            </div>
+        </details>
     </nav>
 
-    <div class="step-bar" aria-label="Workflow steps">
+    {% set active_step = current_step|default(0) %}
+    <ol class="step-bar{% if active_step == 0 %} step-bar--compact{% endif %}" aria-label="Workflow steps">
         {% set steps = [
             (1, "Brand", "/brand"),
             (2, "Campaign", "/campaigns/new"),
@@ -30,28 +38,47 @@
             (7, "Improve", latest_improve_url|default("/campaigns")),
         ] %}
         {% for num, label, url in steps %}
-            {% if num < current_step|default(0) %}
-                <a class="step-done" href="{{ url }}">{{ num }} {{ label }}</a>
-            {% elif num == current_step|default(0) %}
-                <span class="step-current">{{ num }} {{ label }}</span>
+            {% if active_step > 0 and num < active_step %}
+            <li class="step-done">
+                <span class="step-num">{{ num }}</span>
+                <a href="{{ url }}">{{ label }}</a>
+            </li>
+            {% elif active_step > 0 and num == active_step %}
+            <li class="step-current" aria-current="step">
+                <span class="step-num">{{ num }}</span>
+                <span class="step-label">{{ label }}</span>
+            </li>
             {% else %}
-                <span class="step-future">{{ num }} {{ label }}</span>
+            <li class="step-future">
+                <span class="step-num">{{ num }}</span>
+                <span class="step-label">{{ label }}</span>
+            </li>
             {% endif %}
-            {% if not loop.last %} &rarr; {% endif %}
         {% endfor %}
-        &rarr; <span class="step-future">(back to 2)</span>
+    </ol>
+
+    <div class="status-line" role="status">
+        <span class="chip">Campaigns: {{ campaigns_count|default(0) }}</span>
+        <span class="chip">LLM: {{ llm_label|default("Offline demo") }}</span>
+        {% if publishing_mode == "live" %}
+        <span class="badge badge-bad">Publishing: live</span>
+        {% else %}
+        <span class="chip">Publishing: {{ publishing_mode|default("dry_run") }}</span>
+        {% endif %}
     </div>
 
-    {% if status_line %}
-    <div class="status-line" role="status">{{ status_line }}</div>
+    {% if show_offline_banner %}
+    <div class="callout" role="note">
+        Offline demo: content is template-generated and not scored by an LLM judge.
+    </div>
     {% endif %}
 
     {% if flash_error %}
-    <div class="notice notice-error" role="alert"><span class="error-text">Error:</span> {{ flash_error }}</div>
+    <div class="callout callout-bad" role="alert"><span class="error-text">Error:</span> {{ flash_error }}</div>
     {% endif %}
 
     {% if flash_ok %}
-    <div class="notice notice-ok" role="status"><span class="ok-text">Done:</span> {{ flash_ok }}</div>
+    <div class="callout callout-ok" role="status"><span class="ok-text">Done:</span> {{ flash_ok }}</div>
     {% endif %}
 
     <main>
