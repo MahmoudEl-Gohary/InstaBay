@@ -130,6 +130,22 @@ CREATE TABLE IF NOT EXISTS audit_log (
     detail_json TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS media_assets (
+    asset_id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS content_media (
+    content_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    asset_id TEXT NOT NULL,
+    PRIMARY KEY (content_id, position),
+    FOREIGN KEY (content_id) REFERENCES content_items(content_id) ON DELETE CASCADE,
+    FOREIGN KEY (asset_id) REFERENCES media_assets(asset_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS settings_kv (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL

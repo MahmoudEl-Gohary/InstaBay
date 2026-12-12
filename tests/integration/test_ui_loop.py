@@ -58,6 +58,27 @@ def _create(client: TestClient, svc: MarketingService, name: str, days: int = 5)
     return job.campaign_id
 
 
+def _choose_media_via_ui(client: TestClient, svc: MarketingService, cid: str) -> None:
+    """Fill the pool through the HTML forms, then pick media for every post on its chooser page."""
+    for i in range(3):
+        client.post("/media/add-url", data={"kind": "image", "url": f"https://cdn.example.com/img{i}.jpg", "label": f"Img {i}"})
+    client.post("/media/add-url", data={"kind": "video", "url": "https://cdn.example.com/reel.mp4", "label": "Reel"})
+    images = [a.asset_id for a in svc.list_media() if a.kind.value == "image"]
+    video = next(a.asset_id for a in svc.list_media() if a.kind.value == "video")
+    for item in svc.repo.list_content_for_campaign(cid):
+        fmt = item.content_format.value
+        assert client.get(f"/content/{item.content_id}/media").status_code == 200
+        if fmt == "carousel":
+            # Carousel order comes from the position inputs, not tick order
+            data = {"asset_id": images[:3], f"pos_{images[0]}": "3", f"pos_{images[1]}": "1", f"pos_{images[2]}": "2"}
+        else:
+            data = {"asset_id": [video if fmt == "reel" else images[0]]}
+        resp = client.post(f"/content/{item.content_id}/media", data=data, follow_redirects=False)
+        assert "ok=" in resp.headers["location"], resp.headers["location"]
+        if fmt == "carousel":
+            assert [a.asset_id for a in svc.repo.get_content_media(item.content_id)] == [images[1], images[2], images[0]]
+
+
 def test_full_loop_through_html(tmp_path: Path) -> None:
     client, svc = _client(tmp_path)
     cid = _create(client, svc, "Loop A")
@@ -80,12 +101,21 @@ def test_full_loop_through_html(tmp_path: Path) -> None:
     ids = [i.content_id for i in svc.repo.list_content_for_campaign(cid)]
     resp = client.post(f"/campaigns/{cid}/review/bulk-approve", data={"content_ids": ids}, follow_redirects=False)
     assert "Approved+5" in resp.headers["location"]
+
+    # Approved but no media chosen: nothing is sent and the page asks for media
+    resp = client.post(f"/campaigns/{cid}/publish-approved", follow_redirects=False)
+    assert resp.headers["location"].startswith(f"/campaigns/{cid}/publish") and "error=" in resp.headers["location"]
+    assert "Choose media" in client.get(f"/campaigns/{cid}/publish").text
+    assert not svc.published_items(cid)
+
+    _choose_media_via_ui(client, svc, cid)
     resp = client.post(f"/campaigns/{cid}/publish-approved", follow_redirects=False)
     assert resp.headers["location"].startswith(f"/campaigns/{cid}/results")
 
     publish_html = client.get(f"/campaigns/{cid}/publish").text
     assert "media_publish" in publish_html  # the recorded Graph API request plan
     assert "content_publishing_limit" in publish_html
+    assert "https://cdn.example.com/img1.jpg" in publish_html  # chosen media appears in the request plan
 
     client.post(f"/campaigns/{cid}/results/ingest")
     client.post(f"/campaigns/{cid}/results/ingest")  # idempotent
@@ -110,7 +140,7 @@ def test_full_loop_through_html(tmp_path: Path) -> None:
         "/", "/brand", "/campaigns", "/campaigns/new", f"/campaigns/new?previous_campaign_id={cid}",
         f"/campaigns/{cid}", f"/jobs/{job_id}", f"/campaigns/{cid}/review", f"/content/{item_id}",
         f"/campaigns/{cid}/publish", f"/campaigns/{cid}/results", f"/campaigns/{cid}/improve",
-        "/benchmarks", "/settings", "/activity",
+        "/benchmarks", "/settings", "/activity", "/media", "/media?kind=video", f"/content/{item_id}/media",
     ]:
         assert client.get(path).status_code == 200, path
 
@@ -157,6 +187,7 @@ def _run_loop_to_results(client: TestClient, svc: MarketingService) -> str:
     cid = _create(client, svc, "Dash A")
     ids = [i.content_id for i in svc.repo.list_content_for_campaign(cid)]
     client.post(f"/campaigns/{cid}/review/bulk-approve", data={"content_ids": ids})
+    _choose_media_via_ui(client, svc, cid)
     client.post(f"/campaigns/{cid}/publish-approved")
     client.post(f"/campaigns/{cid}/results/ingest")
     return cid

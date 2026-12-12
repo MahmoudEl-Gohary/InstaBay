@@ -339,3 +339,21 @@ pre.plan { white-space: pre-wrap; word-break: break-word; font-size: 12px; backg
 .btn-danger:hover { background: var(--bad-tint); }
 .bulkbar { display: flex; gap: var(--space-2); align-items: center; margin: var(--space-3) 0; }
 @media (max-width: 720px) { .hbar-row { grid-template-columns: 1fr; gap: 2px; } .hbar-value { text-align: left; } }
+
+/* Media pool & per-post media selection */
+.btn-small, button.btn-small { padding: 3px 10px; font-size: 12px; white-space: nowrap; }
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }
+.media-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; font-weight: 400; margin: 0; }
+.media-pick { cursor: pointer; }
+.media-pick.is-selected, .media-pick:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.media-thumb { aspect-ratio: 1 / 1; background: var(--bg); display: flex; align-items: center; justify-content: center; }
+.media-thumb img, .media-thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.media-meta { padding: var(--space-2) var(--space-3); display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.media-url { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.media-strip { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
+.media-strip-item { position: relative; width: 72px; height: 72px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); background: var(--bg); }
+.media-strip-item.small { width: 44px; height: 44px; }
+.media-strip-item img, .media-strip-item video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.media-pos { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,.65); color: #fff; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
+.ig-media { position: relative; margin-bottom: var(--space-3); border-radius: 6px; overflow: hidden; border: 1px solid var(--line); background: var(--bg); }
+.ig-media img, .ig-media video { width: 100%; display: block; max-height: 460px; object-fit: cover; }

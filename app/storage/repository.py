@@ -10,6 +10,7 @@ from typing import Any
 from app.schemas.campaign import Campaign
 from app.schemas.content import ContentItem, ContentStatus
 from app.schemas.evaluation import ContentEvaluation
+from app.schemas.media import MediaAsset, MediaKind
 from app.schemas.operations import (
     ApprovalDecision,
     ApprovalStatus,
@@ -91,7 +92,7 @@ class MarketingRepository:
             ids = [r["content_id"] for r in conn.execute(
                 "SELECT content_id FROM content_items WHERE campaign_id = ?", (campaign_id,)
             ).fetchall()]
-            for table in ("evaluations", "approval_events", "publishing_events", "engagement_metrics"):
+            for table in ("evaluations", "approval_events", "publishing_events", "engagement_metrics", "content_media"):
                 conn.executemany(f"DELETE FROM {table} WHERE content_id = ?", [(i,) for i in ids])
             conn.execute("DELETE FROM engagement_metrics WHERE campaign_id = ?", (campaign_id,))
             conn.execute("DELETE FROM optimization_recommendations WHERE campaign_id = ?", (campaign_id,))
@@ -340,6 +341,84 @@ class MarketingRepository:
                 (campaign_id,),
             ).fetchall()
         return [EngagementMetrics.model_validate_json(r["payload_json"]) for r in rows]
+
+    def delete_metrics_for_content(self, content_id: str, except_source: str | None = None) -> int:
+        """Delete a content item's metrics, optionally keeping rows from ``except_source``."""
+        with get_connection(self._db_path) as conn:
+            if except_source is None:
+                cur = conn.execute("DELETE FROM engagement_metrics WHERE content_id = ?", (content_id,))
+            else:
+                cur = conn.execute(
+                    "DELETE FROM engagement_metrics WHERE content_id = ? AND data_source != ?",
+                    (content_id, except_source),
+                )
+        return cur.rowcount
+
+    # ------------------------------------------------------------------ media pool
+
+    def save_media_asset(self, asset: MediaAsset) -> None:
+        """Insert or update a media pool asset."""
+        with get_connection(self._db_path) as conn:
+            conn.execute(
+                """
+                INSERT INTO media_assets (asset_id, kind, payload_json, created_at) VALUES (?, ?, ?, ?)
+                ON CONFLICT(asset_id) DO UPDATE SET kind=excluded.kind, payload_json=excluded.payload_json
+                """,
+                (asset.asset_id, asset.kind.value, asset.model_dump_json(), asset.created_at.isoformat()),
+            )
+
+    def get_media_asset(self, asset_id: str) -> MediaAsset | None:
+        """Return one media asset by id."""
+        with get_connection(self._db_path) as conn:
+            row = conn.execute("SELECT payload_json FROM media_assets WHERE asset_id = ?", (asset_id,)).fetchone()
+        return MediaAsset.model_validate_json(row["payload_json"]) if row else None
+
+    def list_media_assets(self, kind: MediaKind | None = None) -> list[MediaAsset]:
+        """List pool assets, newest first, optionally filtered by kind."""
+        with get_connection(self._db_path) as conn:
+            if kind is None:
+                rows = conn.execute("SELECT payload_json FROM media_assets ORDER BY created_at DESC").fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT payload_json FROM media_assets WHERE kind = ? ORDER BY created_at DESC", (kind.value,)
+                ).fetchall()
+        return [MediaAsset.model_validate_json(r["payload_json"]) for r in rows]
+
+    def delete_media_asset(self, asset_id: str) -> None:
+        """Delete an asset and every post selection that referenced it."""
+        with get_connection(self._db_path) as conn:
+            conn.execute("DELETE FROM content_media WHERE asset_id = ?", (asset_id,))
+            conn.execute("DELETE FROM media_assets WHERE asset_id = ?", (asset_id,))
+
+    def media_usage_counts(self) -> dict[str, int]:
+        """Number of posts each asset is currently selected for."""
+        with get_connection(self._db_path) as conn:
+            rows = conn.execute(
+                "SELECT asset_id, COUNT(DISTINCT content_id) AS n FROM content_media GROUP BY asset_id"
+            ).fetchall()
+        return {r["asset_id"]: int(r["n"]) for r in rows}
+
+    def set_content_media(self, content_id: str, asset_ids: list[str]) -> None:
+        """Replace a post's ordered media selection."""
+        with get_connection(self._db_path) as conn:
+            conn.execute("DELETE FROM content_media WHERE content_id = ?", (content_id,))
+            conn.executemany(
+                "INSERT INTO content_media (content_id, position, asset_id) VALUES (?, ?, ?)",
+                [(content_id, pos, aid) for pos, aid in enumerate(asset_ids)],
+            )
+
+    def get_content_media(self, content_id: str) -> list[MediaAsset]:
+        """Return a post's selected assets in publishing order."""
+        with get_connection(self._db_path) as conn:
+            rows = conn.execute(
+                """
+                SELECT m.payload_json FROM content_media c
+                JOIN media_assets m ON m.asset_id = c.asset_id
+                WHERE c.content_id = ? ORDER BY c.position ASC
+                """,
+                (content_id,),
+            ).fetchall()
+        return [MediaAsset.model_validate_json(r["payload_json"]) for r in rows]
 
     def save_optimization_recommendation(self, rec: OptimizationRecommendation) -> None:
         """Persist an OptimizationRecommendation."""

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from app.approval.manager import ApprovalManager
+from app.media.stand_in import attach_stand_in_media
 from app.publishing.mock_instagram import MockInstagramPublisher
 from app.schemas.campaign import Campaign, ContentFormat
 from app.schemas.content import ContentItem, ContentStatus, GeneratedPost
@@ -69,6 +70,7 @@ def test_approval_blocks_unapproved_and_allows_approved_publish(tmp_path: Path) 
     _, item = _seed_campaign_and_item(repo)
     approval = ApprovalManager(repo)
     publisher = MockInstagramPublisher(repo)
+    attach_stand_in_media(repo, item)
 
     # Pending -> blocked
     res_pending = publisher.publish(item.content_id)
@@ -94,6 +96,7 @@ def test_approval_blocks_unapproved_and_allows_approved_publish(tmp_path: Path) 
     # Simulated failure on another approved item
     _, item2 = _seed_campaign_and_item(repo)
     approval.record_decision(item2.content_id, ApprovalStatus.APPROVED)
+    attach_stand_in_media(repo, item2)
     failing_pub = MockInstagramPublisher(repo, simulate_failure=True)
     res_fail = failing_pub.publish(item2.content_id)
     assert res_fail.status == PublishingStatus.FAILED

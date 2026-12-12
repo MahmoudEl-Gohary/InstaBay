@@ -40,6 +40,7 @@ from app.core.config import PROJECT_ROOT, Settings, load_settings  # noqa: E402
 from app.core.llm_client import OfflineDemoLLMClient, create_llm_client  # noqa: E402
 from app.core.orchestrator import CampaignRunResult, MarketingOrchestrator  # noqa: E402
 from app.evaluator.llm_evaluator import LLMContentEvaluator  # noqa: E402
+from app.media.stand_in import attach_stand_in_media  # noqa: E402
 from app.optimizer.engine import OptimizationEngine  # noqa: E402
 from app.planner.slot_plan import build_slot_plan  # noqa: E402
 from app.schemas.brand import BrandIdentity  # noqa: E402
@@ -181,7 +182,8 @@ def _save_uplift_plot(comparison: dict[str, dict[str, float]], out_path: Path) -
 
 
 def _approve_and_publish(orch: MarketingOrchestrator, run: CampaignRunResult) -> dict[str, int]:
-    """Stand-in reviewer: approves every item that passes blocking checks (a human would read them)."""
+    """Stand-in reviewer: approves every item that passes blocking checks and attaches stand-in media
+    (a human would read them and pick the best images / video from the media pool)."""
     approved = blocked = 0
     for outcome in run.outcomes:
         try:
@@ -190,6 +192,7 @@ def _approve_and_publish(orch: MarketingOrchestrator, run: CampaignRunResult) ->
         except ValueError:
             blocked += 1
             continue
+        attach_stand_in_media(orch.service.repo, outcome.item)
         orch.publish_content(outcome.item.content_id)
     return {"approved": approved, "blocked_by_validation": blocked}
 

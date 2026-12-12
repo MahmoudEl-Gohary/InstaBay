@@ -2,6 +2,7 @@
 
 It enforces, exactly like ``MetaGraphPublisher``:
 * human approval bound to the current content hash,
+* a valid per-post media selection from the media pool (kind + count for the format),
 * Instagram caption / hashtag hard limits,
 * the rolling 24-hour API publishing cap (50 posts per account per Meta's current docs; the live
   adapter reads the real value from ``GET /{ig-user-id}/content_publishing_limit``),
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+from app.media.pool import media_block_reason, plan_url
 from app.publishing.base import PublisherAdapter
 from app.publishing.graph_plan import approval_block_reason, build_request_plan, caption_problems
 from app.schemas.content import ContentStatus
@@ -28,16 +30,14 @@ class MockInstagramPublisher(PublisherAdapter):
         simulate_failure: bool = False,
         graph_version: str = "v21.0",
         ig_user_id: str = "",
-        image_url: str = "",
-        video_url: str = "",
+        public_base_url: str = "",
         daily_limit: int = 50,
     ) -> None:
         self._repo = repository
         self._simulate_failure = simulate_failure
         self._graph_version = graph_version
         self._ig_user_id = ig_user_id
-        self._image_url = image_url
-        self._video_url = video_url
+        self._public_base_url = public_base_url
         self._daily_limit = daily_limit
 
     def publish(self, content_id: str) -> PublishingResult:
@@ -55,7 +55,10 @@ class MockInstagramPublisher(PublisherAdapter):
         if existing is not None and existing.status == PublishingStatus.PUBLISHED:
             return existing
 
-        plan = build_request_plan(item, self._ig_user_id, self._graph_version, self._image_url, self._video_url)
+        assets = self._repo.get_content_media(content_id)
+        plan = build_request_plan(
+            item, self._ig_user_id, self._graph_version, [plan_url(a, self._public_base_url) for a in assets]
+        )
 
         def _blocked(reason: str) -> PublishingResult:
             res = PublishingResult(
@@ -68,7 +71,10 @@ class MockInstagramPublisher(PublisherAdapter):
             self._repo.save_publishing_result(res)
             return res
 
-        reason = approval_block_reason(self._repo, item)
+        # Dry run sends nothing, so uploads need not be publicly reachable yet; everything else matches live.
+        reason = approval_block_reason(self._repo, item) or media_block_reason(
+            item.content_format, assets, self._public_base_url, require_public=False
+        )
         if reason:
             return _blocked(reason)
         limits = caption_problems(item)

@@ -32,7 +32,7 @@
         <dd>{% if settings.ig_user_id %}<span class="badge badge-ok">Set</span>{% else %}<span class="badge badge-muted">Not set</span>{% endif %}</dd>
         <dt>Graph API version</dt><dd><code>{{ settings.meta_graph_version }}</code></dd>
         <dt>Active adapter</dt><dd>{% if live_publishing %}<span class="badge badge-bad">MetaGraphPublisher (live)</span>{% else %}<span class="badge badge-muted">Dry run (MockInstagramPublisher)</span>{% endif %}</dd>
-        <dt>Media URLs</dt><dd>Image: {{ "set" if settings.meta_image_url else "not set" }} · Video: {{ "set" if settings.meta_video_url else "not set" }}</dd>
+        <dt>Media</dt><dd>Chosen per post from the <a href="/media">media pool</a>. Uploads are served publicly via <code>PUBLIC_BASE_URL</code>: {% if settings.public_base_url %}<code>{{ settings.public_base_url }}</code>{% else %}<span class="badge badge-muted">Not set</span>{% endif %}</dd>
         <dt>24 h publish cap</dt><dd>{{ settings.ig_daily_publish_limit }} (live mode reads the real value from <code>content_publishing_limit</code>)</dd>
     </dl>
 </div>

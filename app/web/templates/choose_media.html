@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Choose media — Day {{ item.day_number }}{% endblock %}
+{% block content %}
+<p><a href="{{ next_url }}">&larr; Back</a></p>
+<h1>Choose media: Day {{ item.day_number }} · {{ item.content_format.value.replace("_", " ").title() }}</h1>
+
+<div class="two-col">
+    <div class="card">
+        <dl class="kv">
+            <dt>Pillar</dt><dd>{{ item.pillar }}</dd>
+            <dt>Scheduled</dt><dd>{{ item.scheduled_at or "-" }}</dd>
+            <dt>Visual brief</dt><dd><em>{{ item.post.visual_brief }}</em></dd>
+            <dt>English caption</dt><dd>{{ item.post.english_caption[:220] }}{% if item.post.english_caption|length > 220 %}…{% endif %}</dd>
+        </dl>
+    </div>
+    <div class="card">
+        <h3 style="margin-top:0;">{{ rule_text }}</h3>
+        {% if multi %}<p class="muted">Tick the images to include. Set the number to control carousel order (1 = first slide).</p>{% endif %}
+        {% if selected %}
+        <p><strong>Current selection:</strong></p>
+        <div class="media-strip">
+            {% for a in selected %}
+            <div class="media-strip-item" title="{{ a.label }}">
+                {% if a.kind.value == "video" %}<video src="{{ a|media_preview }}" preload="metadata" muted></video>{% else %}<img src="{{ a|media_preview }}" alt="{{ a.label }}">{% endif %}
+                {% if multi %}<span class="media-pos">{{ loop.index }}</span>{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% for p in problems %}<div class="error-text" style="font-size:13px;">{{ p }}</div>{% endfor %}
+    </div>
+</div>
+
+{% if locked %}
+<div class="callout callout-bad">This post is already published; its media can no longer be changed.</div>
+{% endif %}
+
+{% if not assets %}
+<div class="card">
+    <p class="muted">There are no {{ kind }}s in the media pool yet{% if other_kind_count %} (there are {{ other_kind_count }} of the other kind, which this format can't use){% endif %}.</p>
+    <a class="btn btn-primary" href="/media?next={{ ('/content/' ~ item.content_id ~ '/media')|urlencode }}">Add {{ kind }}s to the pool</a>
+</div>
+{% else %}
+<form method="post" action="/content/{{ item.content_id }}/media">
+    <input type="hidden" name="next" value="{{ next_url }}">
+    <div class="row" style="margin: 12px 0;">
+        <button type="submit" class="btn-primary" {% if locked %}disabled{% endif %}>Save selection</button>
+        <a class="btn" href="/media?kind={{ kind }}&next={{ ('/content/' ~ item.content_id ~ '/media')|urlencode }}">+ Add more {{ kind }}s</a>
+    </div>
+    <div class="media-grid">
+        {% for a in assets %}
+        {% set is_sel = a.asset_id in order %}
+        <label class="media-card media-pick {% if is_sel %}is-selected{% endif %}">
+            <div class="media-thumb">
+                {% if a.kind.value == "video" %}
+                <video src="{{ a|media_preview }}" preload="metadata" muted controls></video>
+                {% else %}
+                <img src="{{ a|media_preview }}" alt="{{ a.label or 'Pool image' }}" loading="lazy">
+                {% endif %}
+            </div>
+            <div class="media-meta">
+                <div class="row">
+                    <input type="{{ 'checkbox' if multi else 'radio' }}" name="asset_id" value="{{ a.asset_id }}" {% if is_sel %}checked{% endif %} {% if locked %}disabled{% endif %}>
+                    <strong>{{ a.label or a.asset_id }}</strong>
+                </div>
+                {% if a.tags %}<div class="muted" style="font-size:12px;">{{ a.tags|join(", ") }}</div>{% endif %}
+                {% if multi %}
+                <div class="row" style="font-size:13px;">
+                    <span class="muted">Order</span>
+                    <input type="number" name="pos_{{ a.asset_id }}" min="1" max="{{ max_count }}" value="{{ order.get(a.asset_id, '') }}" style="width:64px;" aria-label="Carousel position" {% if locked %}disabled{% endif %}>
+                </div>
+                {% endif %}
+            </div>
+        </label>
+        {% endfor %}
+    </div>
+    <div class="row" style="margin-top: 12px;">
+        <button type="submit" class="btn-primary" {% if locked %}disabled{% endif %}>Save selection</button>
+        <a class="btn" href="{{ next_url }}">Cancel</a>
+    </div>
+</form>
+{% endif %}
+{% endblock %}

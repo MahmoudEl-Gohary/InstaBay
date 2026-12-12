@@ -17,8 +17,8 @@ from app.storage.repository import MarketingRepository
 IG_CAPTION_MAX_CHARS = 2200
 IG_MAX_HASHTAGS = 30
 REDACTED = "[REDACTED]"
-PLACEHOLDER_IMAGE = "<META_IMAGE_URL: public HTTPS JPEG>"
-PLACEHOLDER_VIDEO = "<META_VIDEO_URL: public HTTPS MP4/MOV>"
+PLACEHOLDER_IMAGE = "<choose an image from the media pool>"
+PLACEHOLDER_VIDEO = "<choose a video from the media pool>"
 
 
 def build_caption(item: ContentItem) -> str:
@@ -42,10 +42,12 @@ def build_request_plan(
     item: ContentItem,
     ig_user_id: str,
     graph_version: str,
-    image_url: str = "",
-    video_url: str = "",
+    media_urls: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Return the ordered Graph API calls needed to publish ``item`` (token redacted).
+
+    ``media_urls`` are the post's chosen pool assets in order (Reel: the video; Feed: the image;
+    Carousel: one URL per child). Missing media is shown as a placeholder.
 
     Flow (Instagram Platform, Content Publishing):
       1. POST /{ig-user-id}/media            -> container id (carousel: one per child + parent)
@@ -56,8 +58,10 @@ def build_request_plan(
     base = f"https://graph.facebook.com/{graph_version}"
     user = ig_user_id or "<IG_USER_ID>"
     caption = build_caption(item)
-    image = image_url or PLACEHOLDER_IMAGE
-    video = video_url or PLACEHOLDER_VIDEO
+    urls = [u for u in (media_urls or []) if u]
+    image = urls[0] if urls else PLACEHOLDER_IMAGE
+    video = urls[0] if urls else PLACEHOLDER_VIDEO
+    children = urls if len(urls) >= 2 else (urls + [PLACEHOLDER_IMAGE] * 2)[:2]
 
     plan: list[dict[str, Any]] = [
         {
@@ -77,13 +81,13 @@ def build_request_plan(
             }
         )
     elif item.content_format == ContentFormat.CAROUSEL:
-        for idx in range(2):
+        for idx, child_url in enumerate(children):
             plan.append(
                 {
                     "step": f"1_create_child_{idx + 1}",
                     "method": "POST",
                     "url": f"{base}/{user}/media",
-                    "params": {"image_url": image, "is_carousel_item": "true", "access_token": REDACTED},
+                    "params": {"image_url": child_url, "is_carousel_item": "true", "access_token": REDACTED},
                 }
             )
         plan.append(

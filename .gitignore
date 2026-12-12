@@ -25,3 +25,6 @@ Thumbs.db
 .vscode/
 .idea/
 data/brand/*.previous.json
+
+# Uploaded media pool files
+data/media/

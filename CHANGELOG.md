@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-12 — Media pool & results source
+
+### Per-post media (replaces fixed `META_IMAGE_URL` / `META_VIDEO_URL`)
+- New **Media pool** (`/media`, nav "Media"): add images/videos by public URL, or upload JPEG/MP4/MOV files (served at `/media-files/`, publicly reachable through `PUBLIC_BASE_URL`).
+- Publish page: a **Media** column, plus a **Choose media** page per post that shows the visual brief next to the matching pool assets. Carousel slide order is set with the order fields.
+- Format rules shared by the dry-run and live adapters (`app/media/pool.py`): Feed = 1 image, Reel = 1 video, Carousel = 2–10 images. Publishing is blocked without a valid selection, and live mode also blocks uploads Meta can't reach. Selection locks after publish.
+- The request plan, the live-publish confirmation page and the review preview all show the chosen media.
+- Graph API failures show Meta's own error message (token still redacted).
+- The legacy env URLs are imported into the pool once. API: `GET/POST /api/media` and `GET/PUT /api/content/{id}/media`.
+
+### Results source
+- Results page: **Pull live Instagram Insights** or **Generate synthetic metrics** (API `?source=live|synthetic|auto`). A post keeps one source at a time, so switching replaces its numbers. Insights failures and skipped dry-run posts are reported. Live metrics get their posting hour from `scheduled_at`.
+
 ## 2026-12-12 — Brief audit: live LLM, closed loop, navigation
 
 Audited against `InstaBay_AI_Challenge_Brief.docx`. Full traceability: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).

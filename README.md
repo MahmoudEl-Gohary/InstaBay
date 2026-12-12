@@ -65,7 +65,9 @@ uv run uvicorn app.web.main:app --reload     # → http://127.0.0.1:8000  (API d
 | `LLM_PRICE_INPUT_PER_M_USD` / `..._OUTPUT_...` | `0.10` / `0.40` | Price basis for cost reporting |
 | `EVAL_PASS_THRESHOLD` / `MAX_REVISIONS` | `3.5` / `1` | Quality gate |
 | `PUBLISHING_MODE` | `dry_run` | `live` + `META_ACCESS_TOKEN` + `IG_USER_ID` switches to the real Graph API ([GO_LIVE.md](docs/GO_LIVE.md)) |
-| `META_IMAGE_URL` / `META_VIDEO_URL` | — | Public HTTPS media used in Graph API calls |
+| `PUBLIC_BASE_URL` | — | Public address of this app, so Meta can fetch *uploaded* pool media in live mode |
+| `MEDIA_DIR` | `data/media` | Where uploaded pool files are stored |
+| `META_IMAGE_URL` / `META_VIDEO_URL` | — | Legacy: imported once into the Media pool. Media is now chosen per post |
 | `IG_DAILY_PUBLISH_LIMIT` | `50` | Rolling 24 h cap enforced in dry run (live mode reads the real quota) |
 | `DATABASE_PATH` | `data/instabay.db` | SQLite file. Real environment variables override `.env` |
 

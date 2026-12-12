@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import PROJECT_ROOT, Settings, load_settings
+from app.media.pool import MEDIA_ROUTE
 from app.services.marketing_service import MarketingService
 from app.web.routes_api import router as api_router
 from app.web.routes_html import router as html_router
@@ -30,6 +31,11 @@ def create_app(settings: Settings | None = None, service: MarketingService | Non
     static_dir = PROJECT_ROOT / "app" / "web" / "static"
     static_dir.mkdir(parents=True, exist_ok=True)
     application.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+    # Uploaded pool media. Meta fetches these via PUBLIC_BASE_URL + /media-files/<file> when publishing live.
+    media_dir = svc.settings.media_dir
+    media_dir.mkdir(parents=True, exist_ok=True)
+    application.mount(MEDIA_ROUTE, StaticFiles(directory=str(media_dir)), name="media-files")
 
     application.include_router(api_router)
     application.include_router(html_router)

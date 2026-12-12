@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 
+from app.media.pool import media_block_reason, public_url
 from app.publishing.base import PublisherAdapter
 from app.publishing.graph_plan import approval_block_reason, build_caption, build_request_plan, caption_problems
 from app.schemas.campaign import ContentFormat
@@ -15,12 +16,25 @@ from app.schemas.operations import PublishingResult, PublishingStatus
 from app.storage.repository import MarketingRepository
 
 
+def raise_for_graph_error(resp: httpx.Response) -> None:
+    """Raise with Meta's own error message (e.g. "media could not be fetched") instead of a bare status."""
+    if resp.is_success:
+        return
+    try:
+        err = resp.json().get("error", {})
+        detail = err.get("error_user_msg") or err.get("message") or resp.text[:300]
+    except ValueError:
+        detail = resp.text[:300]
+    raise RuntimeError(f"HTTP {resp.status_code}: {detail}")
+
+
 class MetaGraphPublisher(PublisherAdapter):
     """Publishes approved content via the official Instagram Platform Content Publishing API.
 
     Note:
         Tokens are never logged or rendered in error messages.
-        Requires `META_ACCESS_TOKEN` and `IG_USER_ID` plus a public media URL.
+        Requires `META_ACCESS_TOKEN` and `IG_USER_ID`. Media comes from the post's selection in the
+        media pool; every chosen file must be reachable by Meta over a public URL.
     """
 
     def __init__(
@@ -29,8 +43,7 @@ class MetaGraphPublisher(PublisherAdapter):
         access_token: str,
         ig_user_id: str,
         graph_version: str = "v21.0",
-        default_image_url: str = "",
-        default_video_url: str = "",
+        public_base_url: str = "",
         http_client: httpx.Client | None = None,
         poll_interval_seconds: float = 2.0,
         max_poll_attempts: int = 15,
@@ -39,8 +52,7 @@ class MetaGraphPublisher(PublisherAdapter):
         self._access_token = access_token.strip()
         self._ig_user_id = ig_user_id.strip()
         self._graph_version = graph_version.strip() or "v21.0"
-        self._default_image_url = default_image_url.strip()
-        self._default_video_url = default_video_url.strip()
+        self._public_base_url = public_base_url.strip()
         self._http = http_client or httpx.Client(timeout=30.0)
         self._poll_interval = poll_interval_seconds
         self._max_poll_attempts = max_poll_attempts
@@ -58,7 +70,7 @@ class MetaGraphPublisher(PublisherAdapter):
             f"{self.base_url}/{self._ig_user_id}/content_publishing_limit",
             params={"fields": "quota_usage,config", "access_token": self._access_token},
         )
-        resp.raise_for_status()
+        raise_for_graph_error(resp)
         data = resp.json().get("data", [])
         if not data:
             return {"quota_usage": 0, "quota_total": 0}
@@ -92,11 +104,13 @@ class MetaGraphPublisher(PublisherAdapter):
         if existing is not None and existing.status == PublishingStatus.PUBLISHED and not existing.is_mock:
             return existing
 
-        plan = build_request_plan(
-            item, self._ig_user_id, self._graph_version, self._default_image_url, self._default_video_url
-        )
-        reason = approval_block_reason(self._repo, item) or (
-            ("Publishing blocked: " + " ".join(caption_problems(item))) if caption_problems(item) else None
+        assets = self._repo.get_content_media(content_id)
+        media_urls = [public_url(a, self._public_base_url) for a in assets]
+        plan = build_request_plan(item, self._ig_user_id, self._graph_version, media_urls)
+        reason = (
+            approval_block_reason(self._repo, item)
+            or media_block_reason(item.content_format, assets, self._public_base_url, require_public=True)
+            or (("Publishing blocked: " + " ".join(caption_problems(item))) if caption_problems(item) else None)
         )
         if reason:
             blocked = PublishingResult(
@@ -124,7 +138,7 @@ class MetaGraphPublisher(PublisherAdapter):
                 self._repo.save_publishing_result(blocked)
                 return blocked
 
-            creation_id = self._create_container(item)
+            creation_id = self._create_container(item, media_urls)
             if item.content_format == ContentFormat.REEL:
                 self._wait_for_container(creation_id)
             media_id = self._publish_container(creation_id)
@@ -155,40 +169,36 @@ class MetaGraphPublisher(PublisherAdapter):
     def _build_caption(self, item: ContentItem) -> str:
         return build_caption(item)
 
-    def _create_container(self, item: ContentItem) -> str:
+    def _create_container(self, item: ContentItem, media_urls: list[str]) -> str:
         caption = self._build_caption(item)
         params: dict[str, Any] = {"caption": caption, "access_token": self._access_token}
+        if not media_urls:
+            raise ValueError("No media selected for this post.")
 
         if item.content_format == ContentFormat.REEL:
-            if not self._default_video_url:
-                raise ValueError("Public video_url is required to publish a Reel via Meta Graph API.")
             params["media_type"] = "REELS"
-            params["video_url"] = self._default_video_url
+            params["video_url"] = media_urls[0]
             params["share_to_feed"] = "true"
         elif item.content_format == ContentFormat.CAROUSEL:
-            if not self._default_image_url:
-                raise ValueError("Public image_url is required to publish a Carousel via Meta Graph API.")
             child_ids: list[str] = []
-            for _ in range(2):
+            for child_url in media_urls:
                 c_resp = self._http.post(
                     f"{self.base_url}/{self._ig_user_id}/media",
                     data={
-                        "image_url": self._default_image_url,
+                        "image_url": child_url,
                         "is_carousel_item": "true",
                         "access_token": self._access_token,
                     },
                 )
-                c_resp.raise_for_status()
+                raise_for_graph_error(c_resp)
                 child_ids.append(str(c_resp.json()["id"]))
             params["media_type"] = "CAROUSEL"
             params["children"] = ",".join(child_ids)
         else:
-            if not self._default_image_url:
-                raise ValueError("Public image_url is required to publish a Feed Post via Meta Graph API.")
-            params["image_url"] = self._default_image_url
+            params["image_url"] = media_urls[0]
 
         resp = self._http.post(f"{self.base_url}/{self._ig_user_id}/media", data=params)
-        resp.raise_for_status()
+        raise_for_graph_error(resp)
         return str(resp.json()["id"])
 
     def _wait_for_container(self, creation_id: str) -> None:
@@ -197,7 +207,7 @@ class MetaGraphPublisher(PublisherAdapter):
                 f"{self.base_url}/{creation_id}",
                 params={"fields": "status_code", "access_token": self._access_token},
             )
-            resp.raise_for_status()
+            raise_for_graph_error(resp)
             code = str(resp.json().get("status_code", "")).upper()
             if code == "FINISHED":
                 return
@@ -212,5 +222,5 @@ class MetaGraphPublisher(PublisherAdapter):
             f"{self.base_url}/{self._ig_user_id}/media_publish",
             data={"creation_id": creation_id, "access_token": self._access_token},
         )
-        resp.raise_for_status()
+        raise_for_graph_error(resp)
         return str(resp.json()["id"])

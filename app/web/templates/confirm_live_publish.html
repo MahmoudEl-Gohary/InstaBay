@@ -13,6 +13,18 @@
         <dt>Format</dt><dd>{{ item.content_format.value }}</dd>
         <dt>English caption</dt><dd>{{ item.post.english_caption }}</dd>
         <dt>Content hash</dt><dd><code>{{ item.content_hash }}</code></dd>
+        <dt>Media ({{ media|length }})</dt>
+        <dd>
+            <div class="media-strip">
+            {% for a in media %}
+                <div class="media-strip-item" title="{{ a.label }}">
+                    {% if a.kind.value == "video" %}<video src="{{ a|media_preview }}" preload="metadata" muted></video>{% else %}<img src="{{ a|media_preview }}" alt="{{ a.label }}">{% endif %}
+                </div>
+            {% else %}<span class="error-text">No media chosen — publishing will be blocked.</span>
+            {% endfor %}
+            </div>
+            {% for u in media_public_urls %}<div class="media-url">{{ u or "(not publicly reachable — set PUBLIC_BASE_URL)" }}</div>{% endfor %}
+        </dd>
     </dl>
     {% set action = "/content/" ~ item.content_id ~ "/publish" %}
     {% set back = "/campaigns/" ~ item.campaign_id ~ "/publish" %}

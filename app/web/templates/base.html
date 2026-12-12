@@ -15,6 +15,7 @@
         <a href="/" {% if cur_path == "/" %}aria-current="page"{% endif %}>Home</a>
         <a href="/campaigns" {% if cur_path.startswith("/campaigns") or cur_path.startswith("/jobs") or cur_path.startswith("/content") %}aria-current="page"{% endif %}>Dashboard</a>
         <a href="/brand" {% if cur_path.startswith("/brand") %}aria-current="page"{% endif %}>Brand</a>
+        <a href="/media" {% if cur_path.startswith("/media") %}aria-current="page"{% endif %}>Media</a>
         <a href="/benchmarks" {% if cur_path.startswith("/benchmarks") %}aria-current="page"{% endif %}>Benchmarks</a>
         <a href="/activity" {% if cur_path.startswith("/activity") %}aria-current="page"{% endif %}>Activity</a>
         <a href="/settings" {% if cur_path.startswith("/settings") %}aria-current="page"{% endif %}>Settings</a>

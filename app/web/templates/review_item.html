@@ -66,7 +66,15 @@
                 <div class="muted" style="font-size: 12px;">Arabic caption</div>
             </div>
         </div>
-        <div class="ig-media-placeholder">Visual brief: {{ item.post.visual_brief }}</div>
+        {% if media %}
+        <div class="ig-media">
+            {% set a = media[0] %}
+            {% if a.kind.value == "video" %}<video src="{{ a|media_preview }}" preload="metadata" muted controls></video>{% else %}<img src="{{ a|media_preview }}" alt="{{ a.label }}">{% endif %}
+            {% if media|length > 1 %}<span class="media-pos">1/{{ media|length }}</span>{% endif %}
+        </div>
+        {% else %}
+        <div class="ig-media-placeholder">Visual brief: {{ item.post.visual_brief }}<br><a href="/content/{{ item.content_id }}/media?next=/content/{{ item.content_id }}">{{ media_rule }} from the media pool &rarr;</a></div>
+        {% endif %}
         <div class="arabic-block" dir="rtl" lang="ar">{{ item.post.arabic_caption }}</div>
         <p style="margin-top: 10px; font-size: 13px; color: var(--accent);" dir="rtl" lang="ar">{{ arabic_hashtags | join(" ") }}</p>
     </div>
@@ -79,7 +87,15 @@
                 <div class="muted" style="font-size: 12px;">English caption</div>
             </div>
         </div>
-        <div class="ig-media-placeholder">Visual brief: {{ item.post.visual_brief }}</div>
+        {% if media %}
+        <div class="ig-media">
+            {% set a = media[0] %}
+            {% if a.kind.value == "video" %}<video src="{{ a|media_preview }}" preload="metadata" muted controls></video>{% else %}<img src="{{ a|media_preview }}" alt="{{ a.label }}">{% endif %}
+            {% if media|length > 1 %}<span class="media-pos">1/{{ media|length }}</span>{% endif %}
+        </div>
+        {% else %}
+        <div class="ig-media-placeholder">Visual brief: {{ item.post.visual_brief }}<br><a href="/content/{{ item.content_id }}/media?next=/content/{{ item.content_id }}">{{ media_rule }} from the media pool &rarr;</a></div>
+        {% endif %}
         <p>{{ item.post.english_caption }}</p>
         <p style="margin-top: 10px; font-size: 13px; color: var(--accent);">{{ english_hashtags | join(" ") }}</p>
     </div>

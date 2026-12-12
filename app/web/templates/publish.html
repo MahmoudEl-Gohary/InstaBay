@@ -14,6 +14,7 @@
 <div class="stat-grid">
     <div class="stat"><div class="stat-value">{{ ready_to_publish_count }}</div><div class="stat-label">Approved &amp; ready</div></div>
     <div class="stat {% if published_last_24h >= daily_limit %}stat-bad{% endif %}"><div class="stat-value">{{ published_last_24h }} / {{ daily_limit }}</div><div class="stat-label">API posts in rolling 24 h</div></div>
+    <div class="stat {% if needs_media_count %}stat-warn{% endif %}"><div class="stat-value">{{ needs_media_count }}</div><div class="stat-label">Posts still needing media · <a href="/media">pool: {{ pool_size }}</a></div></div>
     <div class="stat"><div class="stat-value">{{ "Set" if meta_enabled else "Not set" }}</div><div class="stat-label">Meta credentials · Graph {{ graph_version }}</div></div>
 </div>
 
@@ -24,13 +25,16 @@
         </button>
     </form>
     {% if ready_to_publish_count == 0 %}<a class="btn" href="/campaigns/{{ campaign.campaign_id }}/review">Approve items first</a>{% endif %}
+    <a class="btn" href="/media">Manage media pool</a>
     <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/results">Next: Results &rarr;</a>
 </div>
+
+<p class="muted">Every post needs its own media before it can be sent: pick the best image(s) or video for each row below. A post is ready once it is approved <em>and</em> its media is chosen.</p>
 
 <div class="table-wrap">
     <table>
         <thead>
-            <tr><th>Day</th><th>Scheduled</th><th>Pillar</th><th>Format</th><th>Status</th><th>Approval</th><th>Last publish result</th><th>Action</th></tr>
+            <tr><th>Day</th><th>Scheduled</th><th>Pillar</th><th>Format</th><th>Status</th><th>Media</th><th>Approval</th><th>Last publish result</th><th>Action</th></tr>
         </thead>
         <tbody>
         {% for r in rows %}
@@ -40,6 +44,22 @@
                 <td>{{ r.item.pillar }}</td>
                 <td>{{ r.item.content_format.value.replace("_", " ").title() }}</td>
                 <td>{{ badge(r.status_label) }}</td>
+                <td>
+                    {% if r.media %}
+                    <div class="media-strip">
+                        {% for a in r.media[:4] %}
+                        <div class="media-strip-item small" title="{{ a.label }}">
+                            {% if a.kind.value == "video" %}<video src="{{ a|media_preview }}" preload="metadata" muted></video>{% else %}<img src="{{ a|media_preview }}" alt="{{ a.label }}" loading="lazy">{% endif %}
+                        </div>
+                        {% endfor %}
+                        {% if r.media|length > 4 %}<span class="muted">+{{ r.media|length - 4 }}</span>{% endif %}
+                    </div>
+                    {% endif %}
+                    {% if r.media_problems and r.unpublished %}<div class="error-text" style="font-size:12px;">{{ r.media_rule }}</div>{% endif %}
+                    {% if r.unpublished %}
+                    <a href="/content/{{ r.item.content_id }}/media" class="btn btn-small">{% if r.media %}Change{% else %}Choose media{% endif %}</a>
+                    {% endif %}
+                </td>
                 <td>
                     {% if r.is_approved %}<span class="badge badge-ok" title="Approval matches the current content hash">Approved ✓ hash</span>
                     {% else %}<span class="badge badge-muted">Not approved</span>{% endif %}
@@ -61,7 +81,7 @@
                     {% else %}<span class="muted">Not published</span>{% endif %}
                 </td>
                 <td>
-                    {% if r.is_approved and (not r.publishing or r.publishing.status.value != "published") %}
+                    {% if r.is_approved and r.unpublished and not r.media_problems %}
                     <form method="post" action="/content/{{ r.item.content_id }}/publish" class="inline-form">
                         <button type="submit">{% if publishing_mode == "live" %}Send (live){% else %}Send (dry run){% endif %}</button>
                     </form>

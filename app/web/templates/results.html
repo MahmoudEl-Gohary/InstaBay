@@ -6,12 +6,33 @@
 <h1>Results: {{ campaign.name }}</h1>
 <p class="muted">Only published items are measured. {% if live_insights %}Live-published posts are read from Instagram Insights (<code>GET /{media-id}/insights</code>).{% else %}Dry-run posts are measured by the content-aware simulated audience (see docs/RESEARCH.md) — it reacts to format, posting time, CTA and Reel hook/length, never to hard-coded numbers.{% endif %}</p>
 
-<div class="card row">
-    <form method="post" action="/campaigns/{{ campaign.campaign_id }}/results/ingest" class="inline-form">
-        <button type="submit" class="btn-primary" {% if published_count == 0 %}disabled{% endif %}>
-            {% if summary.total_items %}Refresh metrics{% else %}Load metrics{% endif %} for {{ published_count }} published item(s)
-        </button>
-    </form>
+<div class="card">
+    <h3 style="margin-top:0;">Where should results come from?</h3>
+    <div class="two-col">
+        <div>
+            <form method="post" action="/campaigns/{{ campaign.campaign_id }}/results/ingest" class="inline-form">
+                <input type="hidden" name="source" value="live">
+                <button type="submit" class="btn-primary" {% if not meta_enabled or live_published_count == 0 %}disabled{% endif %}>
+                    Pull live Instagram Insights ({{ live_published_count }} live post{{ "" if live_published_count == 1 else "s" }})
+                </button>
+            </form>
+            <div class="help">
+                {% if not meta_enabled %}Needs <code>META_ACCESS_TOKEN</code> and <code>IG_USER_ID</code>.
+                {% elif live_published_count == 0 %}No post in this campaign was published live yet.
+                {% else %}Reads reach, likes, comments, saves, shares and views from <code>GET /{media-id}/insights</code>. Dry-run posts are skipped. New posts can take a while to accumulate data.{% endif %}
+            </div>
+        </div>
+        <div>
+            <form method="post" action="/campaigns/{{ campaign.campaign_id }}/results/ingest" class="inline-form">
+                <input type="hidden" name="source" value="synthetic">
+                <button type="submit" {% if published_count == 0 %}disabled{% endif %}>
+                    Generate synthetic metrics ({{ published_count }} published post{{ "" if published_count == 1 else "s" }})
+                </button>
+            </form>
+            <div class="help">Content-aware simulated audience (see docs/RESEARCH.md). Useful for dry runs or to preview the optimizer before real data exists.</div>
+        </div>
+    </div>
+    <p class="muted" style="margin-top:12px;">Each post keeps one source at a time: loading from the other source replaces that post's numbers, so live and synthetic data are never mixed for the same post.</p>
     {% if published_count == 0 %}
     <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/publish">Publish approved items first</a>
     {% endif %}
@@ -22,8 +43,11 @@
 {{ empty_state("No metrics yet. Publish (dry run is fine) and then load metrics.", "", "") }}
 {% else %}
 <div class="callout">
-    <strong>Data source:</strong> {{ summary.data_sources_present | map(attribute='value') | join(", ") }}
-    {% if "synthetic" in summary.data_sources_present | map(attribute='value') | list %}— simulated audience, not real Instagram results.{% endif %}
+    {% set srcs = summary.data_sources_present | map(attribute='value') | list %}
+    {% set n_real = metrics | selectattr("data_source.value", "equalto", "real") | list | length %}
+    <strong>Data source:</strong>
+    {% if "real" in srcs %}live Instagram Insights ({{ n_real }} post{{ "" if n_real == 1 else "s" }}){% endif %}{% if "real" in srcs and "synthetic" in srcs %} + {% endif %}
+    {% if "synthetic" in srcs %}synthetic ({{ metrics|length - n_real }} post{{ "" if metrics|length - n_real == 1 else "s" }}) — simulated audience, not real Instagram results.{% endif %}
 </div>
 
 <div class="stat-grid">
@@ -112,7 +136,7 @@
                 <td>{{ m.saves }}</td>
                 <td>{{ m.shares }}</td>
                 <td>{{ ((m.watch_through_rate or 0) * 100)|round(1) ~ "%" if m.watch_through_rate is not none else "-" }}</td>
-                <td>{{ m.data_source.value }}</td>
+                <td>{% if m.data_source.value == "real" %}<span class="badge badge-ok">live</span>{% else %}<span class="badge badge-muted">synthetic</span>{% endif %}</td>
             </tr>
         {% endfor %}
         </tbody>
