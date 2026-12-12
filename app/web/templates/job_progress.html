@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Job {{ job.job_id }} — Insta Bay{% endblock %}
 {% block content %}
-<h1>Generation job: {{ job.job_id }}</h1>
-<p class="muted">Campaign: <a href="/campaigns/{{ job.campaign_id }}">{{ job.campaign_id }}</a> | This page updates every 2 seconds while running. It also works with manual refresh if JavaScript is disabled.</p>
+<h1>{% if is_terminal %}Generation finished{% else %}Generating your campaign{% endif %}</h1>
+<p class="muted">Job ID: <code>{{ job.job_id }}</code> | Campaign: <a href="/campaigns/{{ job.campaign_id }}">{{ job.campaign_id }}</a> | Updates every 2s while running (or refresh manually).</p>
 {% include "_job_status.html" %}
 {% endblock %}

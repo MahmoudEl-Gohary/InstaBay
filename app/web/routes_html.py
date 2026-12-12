@@ -109,7 +109,7 @@ def home(request: Request) -> HTMLResponse:
             "next_action_label": next_label,
             "next_action_url": next_url,
             "next_action_reason": next_reason,
-            "status_counts": counts or {"No items yet": 0},
+            "status_counts": counts,
             "recent_events": svc.list_audit_events(limit=10),
         }
     )
@@ -225,6 +225,7 @@ def campaign_new_form(request: Request, previous_campaign_id: str = "") -> HTMLR
             "pillar_values": [p.target_share_pct for p in brand.content_pillars],
             "form": {
                 "name": f"Week of {today}",
+                "objective_preset": "Grow saves through practical Red Sea guides",
                 "objective_note": "",
                 "duration_days": 7,
                 "start_date": today,
@@ -278,6 +279,7 @@ async def campaign_new_submit(request: Request) -> Any:
                 "pillar_values": pillar_values,
                 "form": {
                     "name": name,
+                    "objective_preset": objective_preset,
                     "objective_note": objective_note,
                     "duration_days": duration_days,
                     "start_date": start_date,

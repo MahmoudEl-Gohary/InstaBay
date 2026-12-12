@@ -1,42 +1,47 @@
 {% extends "base.html" %}
+{% from "_macros.html" import empty_state, stat with context %}
 {% block title %}Home — Insta Bay{% endblock %}
 {% block content %}
 <h1>Insta Bay Marketing Loop</h1>
-<p>Plain internal tool for planning, reviewing, approving, dry-run publishing, measuring, and improving bilingual (Arabic / English) Instagram campaigns.</p>
+<p class="muted">Plan, review, approve, dry-run publish, measure, and improve bilingual Instagram campaigns.</p>
 
-<div class="section-box">
-    <h2>Next action</h2>
+<div class="card">
+    <h2 style="margin-top: 0;">Next action</h2>
     <p>{{ next_action_reason }}</p>
-    <a class="btn btn-primary" href="{{ next_action_url }}">{{ next_action_label }}</a>
-    <a class="btn" href="/campaigns/new">New campaign</a>
+    <div class="row">
+        <a class="btn btn-primary" href="{{ next_action_url }}">{{ next_action_label }}</a>
+        <a class="btn" href="/campaigns/new">New campaign</a>
+    </div>
 </div>
 
-<h2>Current counts by status</h2>
-<table>
-    <thead><tr><th>Status</th><th>Count</th></tr></thead>
-    <tbody>
+<h2>Content by status</h2>
+{% if status_counts %}
+<div class="stat-grid">
     {% for label, count in status_counts.items() %}
-        <tr><td>{{ label }}</td><td>{{ count }}</td></tr>
+        {% set cls = label|status_badge_class %}
+        {% set tone = cls.replace("badge-", "") %}
+        {{ stat(count, label, tone if tone in ["ok", "bad", "warn", "info"] else "") }}
     {% endfor %}
-    </tbody>
-</table>
+</div>
+{% else %}
+{{ empty_state("No content items yet. Create a campaign to start the loop.", "New campaign", "/campaigns/new") }}
+{% endif %}
 
-<h2>Last 10 activity events</h2>
+<div class="row" style="justify-content: space-between; margin-top: 24px;">
+    <h2 style="margin: 0;">Recent activity</h2>
+    <a href="/activity">View all</a>
+</div>
 {% if recent_events %}
-<table>
-    <thead><tr><th>Timestamp (UTC)</th><th>Actor</th><th>Event</th><th>Entity</th><th>Details</th></tr></thead>
-    <tbody>
+<div class="card">
+    <div class="stack">
     {% for ev in recent_events %}
-        <tr>
-            <td>{{ ev.ts[:19] }}</td>
-            <td>{{ ev.actor }}</td>
-            <td>{{ ev.event }}</td>
-            <td>{{ ev.entity_type }}: {{ ev.entity_id }}</td>
-            <td><code>{{ ev.detail_json }}</code></td>
-        </tr>
+        <div>
+            <strong>{{ ev | humanize_event }}</strong>
+            <span class="muted">&middot; {{ ev.actor }} &middot; {{ ev.ts | time_ago }}</span>
+        </div>
     {% endfor %}
-    </tbody>
-</table>
+    </div>
+</div>
 {% else %}
 <p class="muted">No activity recorded yet.</p>
 {% endif %}
