@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Home — Insta Bay{% endblock %}
+{% block content %}
+<h1>Insta Bay Marketing Loop</h1>
+<p>Plain internal tool for planning, reviewing, approving, dry-run publishing, measuring, and improving bilingual (Arabic / English) Instagram campaigns.</p>
+
+<div class="section-box">
+    <h2>Next action</h2>
+    <p>{{ next_action_reason }}</p>
+    <a class="btn btn-primary" href="{{ next_action_url }}">{{ next_action_label }}</a>
+    <a class="btn" href="/campaigns/new">New campaign</a>
+</div>
+
+<h2>Current counts by status</h2>
+<table>
+    <thead><tr><th>Status</th><th>Count</th></tr></thead>
+    <tbody>
+    {% for label, count in status_counts.items() %}
+        <tr><td>{{ label }}</td><td>{{ count }}</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h2>Last 10 activity events</h2>
+{% if recent_events %}
+<table>
+    <thead><tr><th>Timestamp (UTC)</th><th>Actor</th><th>Event</th><th>Entity</th><th>Details</th></tr></thead>
+    <tbody>
+    {% for ev in recent_events %}
+        <tr>
+            <td>{{ ev.ts[:19] }}</td>
+            <td>{{ ev.actor }}</td>
+            <td>{{ ev.event }}</td>
+            <td>{{ ev.entity_type }}: {{ ev.entity_id }}</td>
+            <td><code>{{ ev.detail_json }}</code></td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No activity recorded yet.</p>
+{% endif %}
+{% endblock %}

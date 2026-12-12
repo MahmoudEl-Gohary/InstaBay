@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Review queue — {{ campaign.name }}{% endblock %}
+{% block content %}
+<h1>Review queue: {{ campaign.name }}</h1>
+<p><a href="/campaigns/{{ campaign.campaign_id }}">&larr; Back to campaign overview</a></p>
+
+<form method="get" action="/campaigns/{{ campaign.campaign_id }}/review" class="section-box">
+    <div class="field-inline">
+        <label>Status
+            <select name="status" style="width:auto;">
+                <option value="">All</option>
+                <option value="Ready for review" {% if filters.status == "Ready for review" %}selected{% endif %}>Ready for review</option>
+                <option value="Validation failed" {% if filters.status == "Validation failed" %}selected{% endif %}>Validation failed</option>
+                <option value="Approved" {% if filters.status == "Approved" %}selected{% endif %}>Approved</option>
+                <option value="Rejected" {% if filters.status == "Rejected" %}selected{% endif %}>Rejected</option>
+                <option value="Published (dry run)" {% if filters.status == "Published (dry run)" %}selected{% endif %}>Published (dry run)</option>
+            </select>
+        </label>
+        <label>Format
+            <select name="content_format" style="width:auto;">
+                <option value="">All</option>
+                <option value="reel" {% if filters.content_format == "reel" %}selected{% endif %}>Reel</option>
+                <option value="carousel" {% if filters.content_format == "carousel" %}selected{% endif %}>Carousel</option>
+                <option value="feed_post" {% if filters.content_format == "feed_post" %}selected{% endif %}>Feed post</option>
+            </select>
+        </label>
+        <label>Pillar
+            <select name="pillar" style="width:auto;">
+                <option value="">All</option>
+                {% for p in brand.pillar_names %}
+                <option value="{{ p }}" {% if filters.pillar == p %}selected{% endif %}>{{ p }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label><input type="checkbox" name="validation_failed" value="1" {% if filters.validation_failed %}checked{% endif %}> Validation failed</label>
+        <label><input type="checkbox" name="score_below_threshold" value="1" {% if filters.score_below_threshold %}checked{% endif %}> Score below threshold</label>
+        <button type="submit">Filter</button>
+        <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/review">Clear</a>
+    </div>
+</form>
+
+<form method="post" action="/campaigns/{{ campaign.campaign_id }}/review/bulk-approve">
+    {% if rows %}
+    <table>
+        <thead>
+            <tr>
+                <th>Select</th>
+                <th>Day</th>
+                <th>Pillar</th>
+                <th>Format</th>
+                <th>Audience</th>
+                <th>Status</th>
+                <th>Validation</th>
+                <th>Score</th>
+                <th>Mode</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for r in rows %}
+            <tr>
+                <td><input type="checkbox" name="content_ids" value="{{ r.item.content_id }}"></td>
+                <td>{{ r.item.day_number }}</td>
+                <td>{{ r.item.pillar }}</td>
+                <td>{{ r.item.content_format.value }}</td>
+                <td>{{ r.item.post.target_audience }}</td>
+                <td>
+                    {{ r.status_label }}
+                    {% if r.item.status_reason %}<div class="muted">{{ r.item.status_reason }}</div>{% endif %}
+                </td>
+                <td>
+                    {% if r.validation.is_valid %}<span class="ok-text">Pass</span>
+                    {% else %}<span class="error-text">Fail ({{ r.validation.errors|length }})</span>{% endif %}
+                </td>
+                <td>{{ r.avg_score if r.avg_score is not none else "Offline demo, not evaluated" }}</td>
+                <td>{{ r.item.llm_mode }}</td>
+                <td><a href="/content/{{ r.item.content_id }}">Open review</a></td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    <button type="submit" class="btn-primary">Approve selected</button>
+    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/publish">Next: Publish page</a>
+    {% else %}
+    <p class="muted">No content items match the current filters.</p>
+    {% endif %}
+</form>
+{% endblock %}

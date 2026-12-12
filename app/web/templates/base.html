@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Insta Bay Marketing Engine{% endblock %}</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+<div class="container">
+    <nav class="top-nav" aria-label="Main navigation">
+        <a href="/" class="brand-link">Insta Bay</a>
+        <a href="/brand">Brand</a>
+        <a href="/campaigns">Campaigns</a>
+        <a href="/benchmarks">Benchmarks</a>
+        <a href="/activity">Activity</a>
+        <a href="/settings">Settings</a>
+        <a href="/docs">API Docs</a>
+    </nav>
+
+    <div class="step-bar" aria-label="Workflow steps">
+        {% set steps = [
+            (1, "Brand", "/brand"),
+            (2, "Campaign", "/campaigns/new"),
+            (3, "Generate", latest_job_url|default("/campaigns")),
+            (4, "Review", latest_review_url|default("/campaigns")),
+            (5, "Publish", latest_publish_url|default("/campaigns")),
+            (6, "Results", latest_results_url|default("/campaigns")),
+            (7, "Improve", latest_improve_url|default("/campaigns")),
+        ] %}
+        {% for num, label, url in steps %}
+            {% if num < current_step|default(0) %}
+                <a class="step-done" href="{{ url }}">{{ num }} {{ label }}</a>
+            {% elif num == current_step|default(0) %}
+                <span class="step-current">{{ num }} {{ label }}</span>
+            {% else %}
+                <span class="step-future">{{ num }} {{ label }}</span>
+            {% endif %}
+            {% if not loop.last %} &rarr; {% endif %}
+        {% endfor %}
+        &rarr; <span class="step-future">(back to 2)</span>
+    </div>
+
+    {% if status_line %}
+    <div class="status-line" role="status">{{ status_line }}</div>
+    {% endif %}
+
+    {% if flash_error %}
+    <div class="notice notice-error" role="alert"><span class="error-text">Error:</span> {{ flash_error }}</div>
+    {% endif %}
+
+    {% if flash_ok %}
+    <div class="notice notice-ok" role="status"><span class="ok-text">Done:</span> {{ flash_ok }}</div>
+    {% endif %}
+
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+</div>
+</body>
+</html>

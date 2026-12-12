@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}New Campaign — Insta Bay{% endblock %}
+{% block content %}
+<h1>Create new campaign</h1>
+
+{% if form_errors %}
+<div class="notice notice-error" role="alert">
+    <strong>Please fix the following:</strong>
+    <ul>
+        {% for err in form_errors %}<li>{{ err }}</li>{% endfor %}
+    </ul>
+</div>
+{% endif %}
+
+<form method="post" action="/campaigns/new">
+    <div class="field">
+        <label for="name">Campaign name</label>
+        <input type="text" id="name" name="name" value="{{ form.name }}" required>
+        <div class="help">Short label for tracking this batch across review, publish, and results.</div>
+    </div>
+
+    <div class="field">
+        <label for="objective_preset">Objective</label>
+        <select id="objective_preset" name="objective_preset">
+            <option value="Grow saves through practical Red Sea guides">Saves</option>
+            <option value="Maximize organic reach with Reels">Reach</option>
+            <option value="Increase engagement and comments">Engagement</option>
+            <option value="Drive booking intent across seasonal travelers">Bookings intent</option>
+        </select>
+        <input type="text" id="objective_note" name="objective_note" value="{{ form.objective_note }}" placeholder="Optional extra objective detail">
+        <div class="help">Choose a primary goal and optionally add a campaign-specific note.</div>
+    </div>
+
+    <div class="field">
+        <label for="duration_days">Duration (days)</label>
+        <input type="number" id="duration_days" name="duration_days" min="1" max="30" value="{{ form.duration_days }}" required>
+        <div class="help">Number of calendar slots to plan and generate (default 7, range 1 to 30).</div>
+    </div>
+
+    <div class="field">
+        <label for="start_date">Start date</label>
+        <input type="date" id="start_date" name="start_date" value="{{ form.start_date }}" required>
+        <div class="help">Day 1 posts on this date; subsequent days advance sequentially.</div>
+    </div>
+
+    <div class="field field-inline">
+        <label>Target audiences</label><br>
+        {% for seg in brand.audience_segments %}
+        <label><input type="checkbox" name="audiences" value="{{ seg.name }}" checked> {{ seg.name }}</label>
+        {% endfor %}
+        <div class="help">Uncheck segments to narrow this campaign's audience focus.</div>
+    </div>
+
+    <div class="field">
+        <label>Pillar mix (must sum to 100%)</label>
+        <table>
+            <thead><tr><th>Pillar</th><th>Share %</th></tr></thead>
+            <tbody>
+            {% for p in brand.content_pillars %}
+                <tr>
+                    <td>{{ p.name }}</td>
+                    <td><input type="number" name="pillar_{{ loop.index0 }}" min="0" max="100" value="{{ pillar_values[loop.index0] if pillar_values else p.target_share_pct }}" style="max-width:100px;"></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <div class="help">Prefilled from brand identity. Server validates that total equals 100.</div>
+    </div>
+
+    <div class="field">
+        <label>Format mix (count or weight)</label>
+        <div class="field-inline">
+            <label>Reels <input type="number" name="mix_reel" min="0" max="100" value="40" style="max-width:80px;"></label>
+            <label>Carousels <input type="number" name="mix_carousel" min="0" max="100" value="30" style="max-width:80px;"></label>
+            <label>Feed posts <input type="number" name="mix_feed" min="0" max="100" value="30" style="max-width:80px;"></label>
+        </div>
+        <div class="help">Approximate format proportions passed to the planner.</div>
+    </div>
+
+    <div class="field">
+        <label for="language_mode">Language mode</label>
+        <select id="language_mode" name="language_mode">
+            <option value="both" selected>Both Arabic and English</option>
+            <option value="ar">Arabic only</option>
+            <option value="en">English only</option>
+        </select>
+    </div>
+
+    <div class="field">
+        <label for="previous_campaign_id">Use insights from previous campaign</label>
+        <select id="previous_campaign_id" name="previous_campaign_id">
+            <option value="">None (baseline campaign)</option>
+            {% for c in campaigns %}
+            <option value="{{ c.campaign_id }}" {% if form.previous_campaign_id == c.campaign_id %}selected{% endif %}>{{ c.name }} ({{ c.campaign_id }})</option>
+            {% endfor %}
+        </select>
+        <div class="help">If selected, recommendations from that campaign's optimizer are injected into the planner.</div>
+    </div>
+
+    <div class="field">
+        <label for="mode">Execution mode</label>
+        <select id="mode" name="mode">
+            <option value="offline_demo" {% if not live_llm_available %}selected{% endif %}>Offline demo (varied templates, not evaluated)</option>
+            <option value="live" {% if live_llm_available %}selected{% endif %}>Live LLM ({{ model_name }})</option>
+        </select>
+        <div class="help">
+            {% if live_llm_available %}
+                Live LLM available: GEMINI_API_KEY is set (model: {{ model_name }}).
+            {% else %}
+                Live LLM unavailable: GEMINI_API_KEY not set. Using Offline demo mode.
+            {% endif %}
+        </div>
+    </div>
+
+    <button type="submit" class="btn-primary">Create campaign and start generation</button>
+
+    <div class="section-box">
+        <h3>What will happen</h3>
+        <ul>
+            <li>Assets to generate: {{ form.duration_days }} items (non-blocking background job).</li>
+            <li>Estimated tokens: ~{{ form.duration_days * 1800 }} tokens in Live mode (0 in Offline demo).</li>
+            <li>Estimated pay-as-you-go cost: ~${{ "%.4f"|format(form.duration_days * 1800 * 0.00000025) }} (free tier = $0).</li>
+            <li>Estimated time: {{ form.duration_days * 4 }}s to {{ form.duration_days * 10 }}s in Live mode (&lt;1s in Offline demo).</li>
+        </ul>
+    </div>
+</form>
+{% endblock %}

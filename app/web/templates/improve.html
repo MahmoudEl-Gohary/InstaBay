@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Improve — {{ campaign.name }}{% endblock %}
+{% block content %}
+<h1>Improve: {{ campaign.name }}</h1>
+
+{% if rec.is_synthetic_basis %}
+<div class="notice">Based on synthetic metrics. Do not treat as real-world Instagram uplift.</div>
+{% endif %}
+
+<h2>Optimization summary</h2>
+<table>
+    <tbody>
+        <tr><th>Rationale</th><td>{{ rec.rationale }}</td></tr>
+        <tr><th>Top performing pillar</th><td>{{ rec.top_performing_pillar or "Insufficient data" }}</td></tr>
+        <tr><th>Weakest performing pillar</th><td>{{ rec.weakest_performing_pillar or "Insufficient data" }}</td></tr>
+        <tr><th>Experimentation reserve</th><td>{{ rec.experimentation_reserve_pct }}%</td></tr>
+    </tbody>
+</table>
+
+<h2>Recommended format mix</h2>
+<table>
+    <thead><tr><th>Format</th><th>Recommended share %</th></tr></thead>
+    <tbody>
+    {% for fmt, share in rec.recommended_format_mix.items() %}
+        <tr><td>{{ fmt }}</td><td>{{ (share * 100)|int }}%</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h2>Action items for next campaign</h2>
+<ul>
+{% for action in rec.action_items %}
+    <li>{{ action }}</li>
+{% endfor %}
+</ul>
+
+<div class="section-box">
+    <a class="btn btn-primary" href="/campaigns/new?previous_campaign_id={{ campaign.campaign_id }}">Create next campaign using these</a>
+    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/results">Back to results</a>
+</div>
+{% endblock %}

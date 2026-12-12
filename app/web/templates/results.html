@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Results — {{ campaign.name }}{% endblock %}
+{% block content %}
+<h1>Results: {{ campaign.name }}</h1>
+
+<div class="section-box">
+    <form method="post" action="/campaigns/{{ campaign.campaign_id }}/results/ingest" class="inline-form">
+        <button type="submit" class="btn-primary">Ingest synthetic engagement metrics</button>
+    </form>
+    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/improve">Next: Improve next campaign</a>
+</div>
+
+{% if summary.total_items == 0 %}
+<p class="muted">No metrics ingested for this campaign yet.</p>
+{% else %}
+<div class="notice">
+    <strong>Data source:</strong> {{ summary.data_sources_present | map(attribute='value') | join(", ") }}
+    (Simulated data is generated with a fixed seed for pipeline verification, not real Instagram results.)
+</div>
+
+<h2>Summary</h2>
+<table>
+    <thead><tr><th>Items</th><th>Avg reach</th><th>Avg engagement rate</th><th>Avg save rate</th></tr></thead>
+    <tbody>
+        <tr>
+            <td>{{ summary.total_items }}</td>
+            <td>{{ summary.average_reach }}</td>
+            <td>{{ summary.average_engagement_rate }}%</td>
+            <td>{{ summary.average_save_rate }}%</td>
+        </tr>
+    </tbody>
+</table>
+
+<h2>By content pillar</h2>
+<table>
+    <thead><tr><th>Pillar</th><th>Avg reach</th><th>Avg engagement %</th><th>Avg save %</th></tr></thead>
+    <tbody>
+    {% for key, stats in summary.by_pillar.items() %}
+        <tr><td>{{ key }}</td><td>{{ stats.avg_reach }}</td><td>{{ stats.avg_engagement_rate }}%</td><td>{{ stats.avg_save_rate }}%</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h2>By format</h2>
+<table>
+    <thead><tr><th>Format</th><th>Avg reach</th><th>Avg engagement %</th><th>Avg save %</th></tr></thead>
+    <tbody>
+    {% for key, stats in summary.by_format.items() %}
+        <tr><td>{{ key }}</td><td>{{ stats.avg_reach }}</td><td>{{ stats.avg_engagement_rate }}%</td><td>{{ stats.avg_save_rate }}%</td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+<h2>Per-item metrics</h2>
+<table>
+    <thead><tr><th>Content ID</th><th>Pillar</th><th>Format</th><th>Reach</th><th>Likes</th><th>Comments</th><th>Saves</th><th>Shares</th><th>Source</th></tr></thead>
+    <tbody>
+    {% for m in metrics %}
+        <tr>
+            <td><a href="/content/{{ m.content_id }}">{{ m.content_id }}</a></td>
+            <td>{{ m.pillar }}</td>
+            <td>{{ m.content_format.value }}</td>
+            <td>{{ m.reach }}</td>
+            <td>{{ m.likes }}</td>
+            <td>{{ m.comments }}</td>
+            <td>{{ m.saves }}</td>
+            <td>{{ m.shares }}</td>
+            <td>{{ m.data_source.value }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Publish — {{ campaign.name }}{% endblock %}
+{% block content %}
+<h1>Publish: {{ campaign.name }}</h1>
+<p>
+    <strong>Publishing mode:</strong> {{ publishing_mode }}
+    | <strong>Published in last 24h:</strong> {{ published_last_24h }}
+    | <strong>Meta Graph credentials:</strong> {{ "Configured" if meta_enabled else "Not set (dry run only)" }}
+</p>
+
+<div class="section-box">
+    <form method="post" action="/campaigns/{{ campaign.campaign_id }}/publish-approved" class="inline-form">
+        <button type="submit" class="btn-primary">Publish all approved ({{ ready_to_publish_count }})</button>
+    </form>
+    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/results">Next: View results</a>
+</div>
+
+<table>
+    <thead>
+        <tr>
+            <th>Day</th>
+            <th>Pillar</th>
+            <th>Format</th>
+            <th>Status</th>
+            <th>Approval valid?</th>
+            <th>Last publish result</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for r in rows %}
+        <tr>
+            <td>{{ r.item.day_number }}</td>
+            <td>{{ r.item.pillar }}</td>
+            <td>{{ r.item.content_format.value }}</td>
+            <td>{{ r.status_label }}</td>
+            <td>
+                {% if r.is_approved %}<span class="ok-text">Yes (hash verified)</span>
+                {% else %}<span class="muted">No</span>{% endif %}
+            </td>
+            <td>
+                {% if r.publishing %}
+                    {{ r.publishing.status.value }}
+                    {% if r.publishing.media_id %}(<code>{{ r.publishing.media_id }}</code>){% endif %}
+                    {% if r.publishing.error_message %}<div class="error-text">{{ r.publishing.error_message }}</div>{% endif %}
+                {% else %}Not published{% endif %}
+            </td>
+            <td>
+                {% if r.is_approved and (not r.publishing or r.publishing.status.value != "published") %}
+                <form method="post" action="/content/{{ r.item.content_id }}/publish" class="inline-form">
+                    <button type="submit">Send (dry run)</button>
+                </form>
+                {% else %}
+                <a href="/content/{{ r.item.content_id }}">Open review</a>
+                {% endif %}
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

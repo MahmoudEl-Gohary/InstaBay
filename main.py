@@ -1,17 +1,13 @@
-"""Minimal CLI entry point for verifying the Insta Bay Marketing Engine."""
+"""Entry point starting the Insta Bay FastAPI + Jinja2 + HTMX server."""
 
 from __future__ import annotations
 
-from app.core.config import load_settings
+import uvicorn
 
 
 def main() -> None:
-    """Print active configuration summary without exposing secrets."""
-    settings = load_settings()
-    mode = "LIVE (Gemini API)" if settings.is_live_llm_enabled else "OFFLINE / DEMO"
-    print(f"Insta Bay Marketing Engine | Mode: {mode} | Model: {settings.gemini_model}")
-    print(f"Database: {settings.database_path}")
-    print(f"Brand file: {settings.brand_path}")
+    """Run the Uvicorn server for app.web.main:app."""
+    uvicorn.run("app.web.main:app", host="127.0.0.1", port=8000, reload=False)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Benchmarks — Insta Bay{% endblock %}
+{% block content %}
+<h1>Benchmarks</h1>
+<p>Latest saved benchmark run from <code>benchmarks/results.json</code>.</p>
+
+<div class="section-box">
+    <form method="post" action="/benchmarks/run" class="inline-form">
+        <button type="submit" name="mode" value="offline">Run offline benchmark</button>
+        {% if live_llm_available %}
+        <button type="submit" name="mode" value="live" class="btn-primary">Run live benchmark</button>
+        {% endif %}
+    </form>
+    <a class="btn" href="/benchmarks/download">Download JSON</a>
+</div>
+
+{% if results %}
+<table>
+    <thead><tr><th>Metric</th><th>Value</th></tr></thead>
+    <tbody>
+    {% for k, v in results.items() %}
+        <tr><td>{{ k }}</td><td><code>{{ v }}</code></td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No benchmark results found yet.</p>
+{% endif %}
+
+{% if results_md %}
+<details>
+    <summary>Rendered results.md</summary>
+    <pre>{{ results_md }}</pre>
+</details>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Campaigns — Insta Bay{% endblock %}
+{% block content %}
+<h1>Campaigns</h1>
+<p><a class="btn btn-primary" href="/campaigns/new">New campaign</a></p>
+
+{% if rows %}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Objective</th>
+            <th>Status</th>
+            <th>Created (UTC)</th>
+            <th>Items</th>
+            <th>Approved</th>
+            <th>Published</th>
+            <th>Avg score</th>
+            <th>Links</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for r in rows %}
+        <tr>
+            <td><a href="/campaigns/{{ r.campaign.campaign_id }}">{{ r.campaign.name }}</a></td>
+            <td>{{ r.campaign.objective }}</td>
+            <td>{{ r.campaign.status.value }}</td>
+            <td>{{ r.campaign.created_at.isoformat()[:19] }}</td>
+            <td>{{ r.items_count }}</td>
+            <td>{{ r.approved_count }}</td>
+            <td>{{ r.published_count }}</td>
+            <td>{{ r.avg_score if r.avg_score is not none else "Not evaluated" }}</td>
+            <td>
+                <a href="/campaigns/{{ r.campaign.campaign_id }}/review">Review</a> |
+                <a href="/campaigns/{{ r.campaign.campaign_id }}/publish">Publish</a> |
+                <a href="/campaigns/{{ r.campaign.campaign_id }}/results">Results</a>
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">No campaigns yet. Click "New campaign" to start.</p>
+{% endif %}
+{% endblock %}

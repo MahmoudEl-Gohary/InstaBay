@@ -1,0 +1,62 @@
+<div id="job-status-panel"
+     {% if not is_terminal %}hx-get="/jobs/{{ job.job_id }}/partial" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+    <p>
+        <strong>Job status:</strong> {{ job.status.value }}
+        {% if job.error %}<span class="error-text"> — {{ job.error }}</span>{% endif %}
+    </p>
+    <p>
+        <strong>Progress:</strong> {{ job.done }} of {{ job.total }} items done
+        {% if job.failed > 0 %}(<span class="error-text">{{ job.failed }} failed</span>){% endif %}
+        | <strong>Tokens:</strong> {{ job.tokens }}
+        | <strong>Est. cost:</strong> ${{ "%.6f"|format(job.cost_usd) }}
+    </p>
+    <p class="muted">Started: {{ job.started_at or "-" }} | Finished: {{ job.finished_at or "In progress" }}</p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Day</th>
+                <th>Pillar</th>
+                <th>Format</th>
+                <th>Status</th>
+                <th>Tokens</th>
+                <th>Latency (ms)</th>
+                <th>Error / Item</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for ji in job_items %}
+            <tr>
+                <td>{{ ji.day_number }}</td>
+                <td>{{ ji.pillar }}</td>
+                <td>{{ ji.content_format }}</td>
+                <td>{{ ji.status.value }}</td>
+                <td>{{ ji.tokens }}</td>
+                <td>{{ ji.latency_ms }}</td>
+                <td>
+                    {% if ji.error %}<span class="error-text">{{ ji.error }}</span>
+                    {% elif ji.content_id %}<a href="/content/{{ ji.content_id }}">Open item</a>
+                    {% else %}-{% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="section-box">
+        {% if job.done > 0 %}
+        <a class="btn btn-primary" href="/campaigns/{{ job.campaign_id }}/review">Go to review</a>
+        {% endif %}
+        {% if not is_terminal %}
+        <form method="post" action="/jobs/{{ job.job_id }}/cancel" class="inline-form">
+            <button type="submit">Cancel</button>
+        </form>
+        {% endif %}
+        {% if job.failed > 0 %}
+        <form method="post" action="/jobs/{{ job.job_id }}/retry" class="inline-form">
+            <button type="submit">Retry failed items</button>
+        </form>
+        {% endif %}
+        <a class="btn" href="/campaigns/{{ job.campaign_id }}">Campaign overview</a>
+    </div>
+</div>

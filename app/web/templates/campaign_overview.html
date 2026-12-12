@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}{{ campaign.name }} — Insta Bay{% endblock %}
+{% block content %}
+<h1>Campaign: {{ campaign.name }}</h1>
+<p class="muted">ID: <code>{{ campaign.campaign_id }}</code> | Objective: {{ campaign.objective }} | Target: {{ campaign.target_audience }} | Status: {{ campaign.status.value }}</p>
+
+{% if campaign.optimization_context %}
+<div class="notice">
+    <strong>Optimization insights applied:</strong>
+    <ul>{% for ins in campaign.optimization_context %}<li>{{ ins }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<div class="section-box">
+    <strong>Progress:</strong> {{ items|length }} generated / {{ campaign.duration_days }} planned |
+    {{ approved_count }} approved | {{ published_count }} published
+    <br>
+    <a class="btn btn-primary" href="/campaigns/{{ campaign.campaign_id }}/review">Go to review queue</a>
+    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/publish">Publish</a>
+    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/results">Results</a>
+    <a class="btn" href="/campaigns/{{ campaign.campaign_id }}/improve">Improve</a>
+    {% if latest_job %}
+    <a class="btn" href="/jobs/{{ latest_job.job_id }}">Job status ({{ latest_job.status.value }})</a>
+    {% endif %}
+</div>
+
+<h2>Calendar</h2>
+<table>
+    <thead>
+        <tr>
+            <th>Day</th>
+            <th>Date</th>
+            <th>Pillar</th>
+            <th>Format</th>
+            <th>Audience</th>
+            <th>Post time</th>
+            <th>Status</th>
+            <th>Score</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for row in calendar_rows %}
+        <tr>
+            <td>{{ row.slot.day_number }}</td>
+            <td>{{ row.slot.planned_date or "-" }}</td>
+            <td>{{ row.slot.pillar }}</td>
+            <td>{{ row.slot.content_format.value }}</td>
+            <td>{{ row.slot.target_audience }}</td>
+            <td>{{ row.slot.suggested_posting_time }}</td>
+            <td>{{ row.status_label }}</td>
+            <td>{{ row.avg_score if row.avg_score is not none else "Not evaluated" }}</td>
+            <td>
+                {% if row.item %}
+                <a href="/content/{{ row.item.content_id }}">Review</a>
+                {% else %}
+                <span class="muted">Pending</span>
+                {% endif %}
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endblock %}
