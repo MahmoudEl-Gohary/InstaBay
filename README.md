@@ -12,17 +12,36 @@ Give it a short brief. It builds a brand, writes a week of Instagram posts and R
 
 ## Get it running
 
-You need Python 3.11+ and [`uv`](https://docs.astral.sh/uv/).
+### What you need
+
+| Need | Required? | Where to get it |
+|---|---|---|
+| Python 3.11+ and [`uv`](https://docs.astral.sh/uv/) | Yes | `pip install uv` or the uv installer |
+| `GEMINI_API_KEY` | No, but recommended | Free from [Google AI Studio](https://aistudio.google.com/apikey). Without it an offline demo mode runs the whole loop, and quality scores are never faked |
+| Instagram Graph API token + account ID | Only to post to real Instagram | See [Connect a real Instagram account](#connect-a-real-instagram-account) below |
+| [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) | Only to post photos from your own computer | `winget install --id Cloudflare.cloudflared` (macOS: `brew install cloudflared`) |
+
+### 1. Install
 
 ```bash
 uv sync
 cp .env.example .env          # Windows: copy .env.example .env
-uv run uvicorn app.web.main:app --reload
 ```
 
-Open **http://127.0.0.1:8000**. API docs are at `/docs`.
+Open `.env` and paste your `GEMINI_API_KEY` (optional).
 
-Add a free `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/apikey) to `.env` for real AI output. **No key? It still works**: an offline demo mode runs the whole loop for free and never fakes quality scores.
+### 2. Start the app: pick one
+
+| Command | What it starts | Use it when |
+|---|---|---|
+| `uv run uvicorn app.web.main:app --reload` | **The app only**, on your machine | Day-to-day use, demos, dry-run publishing. **No tunnel is started**, so Instagram can't reach your local files. That's fine: dry run never sends anything |
+| `uv run python scripts/run_public.py` | **A Cloudflare tunnel + the app** | Live publishing of photos/videos stored on your computer. Instagram downloads media from a public HTTPS URL, so this opens a temporary `https://<random>.trycloudflare.com` address and sets `PUBLIC_BASE_URL` for you |
+
+Either way, open **http://127.0.0.1:8000** (API docs at `/docs`).
+
+> **Why two commands?** Instagram's API never accepts a file upload. It takes a URL and downloads the file itself. `uvicorn` only listens on your machine, so the Graph API can't see it. `run_public.py` puts a public tunnel in front of the app, but through that tunnel **only `/media-files/*` is reachable**. The console has no login, so everything else returns 404 from outside. Add `--reload` while developing, or `--url https://your-own-tunnel` to use ngrok or a named tunnel instead. You don't need the tunnel at all if you add media by public URL (S3, Cloudinary…).
+
+### Other commands
 
 | I want to… | Run |
 |---|---|
@@ -30,7 +49,31 @@ Add a free `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/
 | Benchmark, offline (seconds, free) | `uv run python benchmarks/run_benchmark.py --mode offline` |
 | Benchmark, real Gemini (~4 min) | `uv run python benchmarks/run_benchmark.py --mode live` |
 | Export the brand page + sample week | `uv run python scripts/export_deliverables.py --generate` |
-| Publish local photos live (public tunnel) | `uv run python scripts/run_public.py` ([guide](docs/GO_LIVE.md)) |
+
+### Connect a real Instagram account
+
+Skip this for demos: by default `PUBLISHING_MODE=dry_run` records the exact API calls without sending them. To post for real, the app uses the **Instagram API with Facebook Login** (`graph.facebook.com`).
+
+1. **Make the Instagram account a Professional account.** In the Instagram app: *Settings → Account type and tools → Switch to professional account → Business*.
+2. **Link it to a Facebook Page.** Create a Page if you don't have one, then link it in *Meta Business Suite → Settings → Instagram accounts* (or the Page's *Linked accounts*).
+3. **Create a Meta app.** Go to [developers.facebook.com/apps](https://developers.facebook.com/apps) → *Create app* → type **Business**. Add the **Instagram** product and choose *API setup with Facebook login*. While the app is in Development mode, your own account works without App Review.
+4. **Get a token.** Open the [Graph API Explorer](https://developers.facebook.com/tools/explorer/), pick your app, click *Generate Access Token* and grant:
+   `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement`, `business_management`.
+5. **Make it last 60 days.** The Explorer token expires in about an hour. Exchange it (App ID and App Secret are under *App settings → Basic*):
+   ```
+   GET https://graph.facebook.com/v21.0/oauth/access_token?grant_type=fb_exchange_token&client_id=APP_ID&client_secret=APP_SECRET&fb_exchange_token=SHORT_TOKEN
+   ```
+   Check it in the [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/).
+6. **Find your Instagram account ID.** In the Explorer, run `me/accounts` to get your Page ID, then `PAGE_ID?fields=instagram_business_account`. The `id` it returns is your `IG_USER_ID` (a long number, not your @username).
+7. **Put it in `.env` and restart:**
+   ```env
+   PUBLISHING_MODE=live
+   META_ACCESS_TOKEN=<long-lived token>
+   IG_USER_ID=<instagram_business_account id>
+   ```
+   The top bar now shows **Publishing: LIVE**, and every publish asks for confirmation. Add photos and videos under **Media** (by URL, or via the tunnel above), pick them per post on the Publish tab, then publish. Use **Settings → Test public URL** to check that Instagram can fetch your files.
+
+Limits to know: 50 API posts per 24 h, JPEG images only, Reels need MP4/MOV, and the token must be refreshed before day 60. More detail: [docs/GO_LIVE.md](docs/GO_LIVE.md).
 
 <details>
 <summary><b>All settings (.env)</b></summary>
@@ -204,7 +247,9 @@ A real Gemini run: 14 posts, one normal week, then one week improved from its re
 | **Cost and speed** | **$0.0015 per post** (~9.1k tokens; free on the free tier) · 1.6 s per AI call · 14 s per post overall | Token counts from the API; the 14 s is mostly free-tier waiting |
 | **Autonomy** | **81.6%** of actions run on their own (62 vs 14) | Counted from the run. The only human step is approve/reject |
 
-![Optimizer vs alternatives over 100 simulations](benchmarks/uplift.png)
+![Bar chart of save-rate uplift after 4 weeks: fixed mix +0.9%, our optimizer +21.6%, Thompson bandit +27.7%, oracle +71.9%](benchmarks/uplift.png)
+
+**How to read the chart:** each bar is one way of planning the next week, run for 4 simulated weeks in 100 different worlds. Height is how much the save rate grew from week 1 to week 4. The label shows how many of the 4 brand topics were still posted in week 4. *Fixed mix* never learns. *Oracle* already knows the answer, so it's the ceiling. The *bandit* gains a bit more than ours but drops about one topic. Ours keeps the brand almost whole.
 
 **Read these honestly:**
 - **Engagement is simulated**, since there's no real Instagram account yet. The simulated audience reacts to format, time, call to action and Reel length, and the optimizer can't see how it works. [Details](docs/RESEARCH.md)
