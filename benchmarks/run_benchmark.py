@@ -158,24 +158,43 @@ def _save_uplift_plot(comparison: dict[str, dict[str, float]], out_path: Path) -
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
 
-        fig, ax = plt.subplots(figsize=(7.2, 3.8))
-        ax.bar(
+        values = [comparison[k]["mean_uplift_pct"] for k in keys]
+        errors = [comparison[k]["ci95_half_width_pct"] for k in keys]
+        fig, ax = plt.subplots(figsize=(8, 4.4))
+        bars = ax.bar(
             labels,
-            [comparison[k]["mean_uplift_pct"] for k in keys],
-            yerr=[comparison[k]["ci95_half_width_pct"] for k in keys],
+            values,
+            yerr=errors,
             capsize=5,
             color=["#9aa5b1", "#0052cc", "#52606d", "#d0d5db"],
             edgecolor="#111111",
         )
+        for bar, key, value, err in zip(bars, keys, values, errors):
+            kept = comparison[key].get("final_week_distinct_pillars")
+            total = comparison[key].get("pillars_available")
+            note = f"{value:+.1f}%"
+            if kept is not None and total:
+                note += f"\nkeeps {kept:.1f}/{total} topics"
+            ax.annotate(
+                note,
+                (bar.get_x() + bar.get_width() / 2, max(value, 0) + err),
+                xytext=(0, 4),
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+                fontsize=9,
+            )
         ax.axhline(0, color="#111111", linewidth=0.8)
-        ax.set_ylabel("Save-rate uplift, round 4 vs 1 (%)")
+        ax.set_ylim(top=max(v + e for v, e in zip(values, errors)) * 1.3)
+        ax.set_ylabel("Save-rate uplift, week 4 vs week 1 (%)")
         runs = comparison["fixed_brand_mix"]["runs"]
-        ax.set_title(f"Planning policies over {runs} simulated worlds x seeds (95% CI)")
+        ax.set_title(f"Optimizer vs alternatives: {runs} simulated runs (error bars = 95% CI)")
+        ax.spines[["top", "right"]].set_visible(False)
         fig.tight_layout()
         fig.savefig(out_path, dpi=140)
         plt.close(fig)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        print(f"warning: could not draw {out_path.name}: {exc}", file=sys.stderr)
 
 
 # --------------------------------------------------------------------------- Part A: live content loop
